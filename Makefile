@@ -55,7 +55,7 @@ debug: generate
 
 release: generate
 	@mkdir -p bin
-	$(MONKEYC) $(COMMON_FLAGS) -f $(JUNGLE) -r -O 3 -o $(RELEASE_PRG)
+	$(MONKEYC) $(COMMON_FLAGS) -f $(JUNGLE) -r -O 3p -o $(RELEASE_PRG)
 
 # Debug with alignment overlay
 debug-align: generate
