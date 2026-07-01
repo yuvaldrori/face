@@ -1,5 +1,5 @@
 # Garmin Connect IQ Makefile for face
-SDK_HOME = $(HOME)/.Garmin/ConnectIQ/Sdks/connectiq-sdk-lin-9.1.0-2026-03-09-6a872a80b
+SDK_HOME = $(HOME)/.Garmin/ConnectIQ/Sdks/connectiq-sdk-lin-9.2.0-2026-06-09-92a1605b2
 MONKEYC = $(SDK_HOME)/bin/monkeyc
 MONKEYDO = $(SDK_HOME)/bin/monkeydo
 SIMULATOR = $(SDK_HOME)/bin/simulator
