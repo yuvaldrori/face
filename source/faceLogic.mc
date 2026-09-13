@@ -22,10 +22,8 @@ module FaceLogic {
     const PERCENT_MAX = 100.0;
     const BATT_THRESHOLD_LOW = 20.0;
 
-    const STR_EMPTY = "";
     const STR_DASHES = "--";
     const STR_TEMP_DASHES = "--°";
-    const STR_SPACE = " ";
 
     //
     // Format temperature as a string

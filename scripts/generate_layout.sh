@@ -62,6 +62,16 @@ TOUCH_HR_H=30
 TOUCH_TEMP_W=60
 TOUCH_TEMP_H=30
 
+TOUCH_HR_X1=$(awk "BEGIN { print int($CX - ($TOUCH_HR_W / 2)) }")
+TOUCH_HR_X2=$(awk "BEGIN { print int($CX + ($TOUCH_HR_W / 2)) }")
+TOUCH_HR_Y1=$Y_HR
+TOUCH_HR_Y2=$(awk "BEGIN { print int($Y_HR + $TOUCH_HR_H) }")
+
+TOUCH_TEMP_X1=$(awk "BEGIN { print int($CX - ($TOUCH_TEMP_W / 2)) }")
+TOUCH_TEMP_X2=$(awk "BEGIN { print int($CX + ($TOUCH_TEMP_W / 2)) }")
+TOUCH_TEMP_Y1=$Y_WEATHER
+TOUCH_TEMP_Y2=$(awk "BEGIN { print int($Y_WEATHER + $TOUCH_TEMP_H) }")
+
 # --- Smooth Heart Icon (Using more points for a rounded look) ---
 HEART_LOBE_R=7
 HEART_LOBE_OFFSET=6
@@ -118,12 +128,20 @@ module LayoutGenerated {
     const HEART_POLY = $HEART_POLY_MC;
 
     const Y_WEATHER = $Y_WEATHER;
-    const TEMP_X = $TEMP_X;
 
     const TOUCH_HR_W = $TOUCH_HR_W;
     const TOUCH_HR_H = $TOUCH_HR_H;
+    const TOUCH_HR_X1 = $TOUCH_HR_X1;
+    const TOUCH_HR_X2 = $TOUCH_HR_X2;
+    const TOUCH_HR_Y1 = $TOUCH_HR_Y1;
+    const TOUCH_HR_Y2 = $TOUCH_HR_Y2;
+
     const TOUCH_TEMP_W = $TOUCH_TEMP_W;
     const TOUCH_TEMP_H = $TOUCH_TEMP_H;
+    const TOUCH_TEMP_X1 = $TOUCH_TEMP_X1;
+    const TOUCH_TEMP_X2 = $TOUCH_TEMP_X2;
+    const TOUCH_TEMP_Y1 = $TOUCH_TEMP_Y1;
+    const TOUCH_TEMP_Y2 = $TOUCH_TEMP_Y2;
     
     const PEN_WIDTH_DEBUG = 1;
 }

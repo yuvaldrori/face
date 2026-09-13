@@ -56,9 +56,6 @@ class FaceComplications {
     // Handle Complication Data Updates
     //
     function onComplicationChanged(id as Complications.Id) as Void {
-        var settings = $.Toybox.System.getDeviceSettings();
-        if (settings.doNotDisturb) { return; }
-
         var complication = Complications.getComplication(id) as $.Toybox.Complications.Complication?;
         if (complication == null) { return; }
         var val = complication.value;
@@ -79,7 +76,8 @@ class FaceComplications {
             needsBackgroundRedraw = true;
         } else if (id.equals(_idBattery)) {
             batteryLevel = (val as $.Toybox.Lang.Numeric).toFloat();
-            batteryRatio = batteryLevel / $.FaceLogic.PERCENT_MAX;
+            var ratio = batteryLevel / $.FaceLogic.PERCENT_MAX;
+            batteryRatio = (ratio > 1.0) ? 1.0 : ((ratio < 0.0) ? 0.0 : ratio);
             needsBackgroundRedraw = true;
         } else if (id.equals(_idHR)) {
             var hr = (val as $.Toybox.Lang.Number);

@@ -90,14 +90,14 @@ function testTouchTargets(logger as $.Toybox.Test.Logger) as $.Toybox.Lang.Boole
     // 1. HR Touch Target sanity
     $.Toybox.Test.assert($.LayoutGenerated.TOUCH_HR_W > 20);
     $.Toybox.Test.assert($.LayoutGenerated.TOUCH_HR_H > 20);
+    $.Toybox.Test.assertEqual($.LayoutGenerated.TOUCH_HR_X2 - $.LayoutGenerated.TOUCH_HR_X1, $.LayoutGenerated.TOUCH_HR_W);
+    $.Toybox.Test.assertEqual($.LayoutGenerated.TOUCH_HR_Y2 - $.LayoutGenerated.TOUCH_HR_Y1, $.LayoutGenerated.TOUCH_HR_H);
     
     // 2. Temperature Touch Target sanity
     $.Toybox.Test.assert($.LayoutGenerated.TOUCH_TEMP_W > 20);
     $.Toybox.Test.assert($.LayoutGenerated.TOUCH_TEMP_H > 20);
-    
-    // 3. Ensure targets are centered
-    // We don't have X positions in LayoutGenerated for the target itself, 
-    // but we can verify the dimensions are positive and non-zero.
+    $.Toybox.Test.assertEqual($.LayoutGenerated.TOUCH_TEMP_X2 - $.LayoutGenerated.TOUCH_TEMP_X1, $.LayoutGenerated.TOUCH_TEMP_W);
+    $.Toybox.Test.assertEqual($.LayoutGenerated.TOUCH_TEMP_Y2 - $.LayoutGenerated.TOUCH_TEMP_Y1, $.LayoutGenerated.TOUCH_TEMP_H);
     
     return true;
 }
@@ -463,26 +463,41 @@ function testRequiredSymbols(logger as $.Toybox.Test.Logger) as $.Toybox.Lang.Bo
 }
 
 //
-// Verify that the UI simplifies (hides rings) when _isSleepMode is active
+// Verify that static rings render when active data is present
 //
 (:test)
-function testSleepModeUI(logger as $.Toybox.Test.Logger) as $.Toybox.Lang.Boolean {
+function testAlwaysOnStaticUI(logger as $.Toybox.Test.Logger) as $.Toybox.Lang.Boolean {
     var view = new $.FaceView();
     var mockDc = new MockDc();
     
-    // 1. Regular Mode: With default 0 ratios, and NO tracks, it should also be 0
-    view._isSleepMode = false;
+    // With positive ratios, rings should render arcs
+    view._data.batteryRatio = 0.5;
+    view._data.stepRatio = 0.5;
     view.renderStatic(mockDc as $.Toybox.Graphics.Dc);
-    var callsRegular = mockDc.drawArcCalls;
-    $.Toybox.Test.assertEqual(callsRegular, 0);
+    $.Toybox.Test.assertEqual(mockDc.drawArcCalls, 2);
     
-    // 2. Sleep Mode: Should definitely be 0
+    return true;
+}
+
+//
+// Verify that ring arc clamping prevents out-of-bounds spans
+//
+(:test)
+function testRingArcClamping(logger as $.Toybox.Test.Logger) as $.Toybox.Lang.Boolean {
+    var mockDc = new MockDc();
+    
+    // Test ratio > 1.0 clamps to 1.0 (end should equal ARC_END = 340)
+    $.FaceRenderer.drawRingArc(mockDc as $.Toybox.Graphics.Dc, 100, 1.5, $.Toybox.Graphics.COLOR_RED, 130, 130, 12);
+    $.Toybox.Test.assertEqual(mockDc.lastEnd, 340.0);
+    
+    // Test ratio <= 0 does not draw
     mockDc.drawArcCalls = 0;
-    view._isSleepMode = true;
-    view.renderStatic(mockDc as $.Toybox.Graphics.Dc);
-    var callsSleep = mockDc.drawArcCalls;
-    $.Toybox.Test.assertEqual(callsSleep, 0);
-    
+    $.FaceRenderer.drawRingArc(mockDc as $.Toybox.Graphics.Dc, 100, 0.0, $.Toybox.Graphics.COLOR_RED, 130, 130, 12);
+    $.Toybox.Test.assertEqual(mockDc.drawArcCalls, 0);
+
+    $.FaceRenderer.drawRingArc(mockDc as $.Toybox.Graphics.Dc, 100, -0.5, $.Toybox.Graphics.COLOR_RED, 130, 130, 12);
+    $.Toybox.Test.assertEqual(mockDc.drawArcCalls, 0);
+
     return true;
 }
 

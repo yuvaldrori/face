@@ -13,7 +13,6 @@ class FaceView extends $.Toybox.WatchUi.WatchFace {
 
     // Lifecycle and state tracking
     private var _lastUpdateMinute as $.Toybox.Lang.Number = -1;
-    public var _isSleepMode as $.Toybox.Lang.Boolean = false;
     
     public var _hour as $.Toybox.Lang.Number = 0;
     public var _min as $.Toybox.Lang.Number = 0;
@@ -95,19 +94,11 @@ class FaceView extends $.Toybox.WatchUi.WatchFace {
 
         if (isFullUpdate) {
             _lastUpdateMinute = clockTime.min;
-            
-            // Check DND status once a minute (or when settings change)
-            var settings = $.Toybox.System.getDeviceSettings();
-            var inSleep = settings.doNotDisturb;
-            if (inSleep != _isSleepMode) {
-                _isSleepMode = inSleep;
-            }
-
             updateLongTermData(clockTime, dc);
         }
 
         // Background redraw check
-        if (isFullUpdate || _staticBuffer == null || _lastBufferMinute != clockTime.min || (_data.needsBackgroundRedraw && !_isSleepMode)) {
+        if (isFullUpdate || _staticBuffer == null || _lastBufferMinute != clockTime.min || _data.needsBackgroundRedraw) {
             updateStaticBuffer();
             _lastBufferMinute = clockTime.min;
             _data.needsBackgroundRedraw = false;
@@ -142,10 +133,8 @@ class FaceView extends $.Toybox.WatchUi.WatchFace {
         dc.setColor(COLOR_BG, COLOR_BG);
         dc.fillRectangle(0, 0, $.LayoutGenerated.WIDTH, $.LayoutGenerated.HEIGHT);
         
-        if (!_isSleepMode) {
-            renderAllRings(dc);
-            $.FaceRenderer.drawHeartIcon(dc, COLOR_HEART);
-        }
+        renderAllRings(dc);
+        $.FaceRenderer.drawHeartIcon(dc, COLOR_HEART);
     }
 
     private function renderAllRings(dc as $.Toybox.Graphics.Dc) as Void {
@@ -180,7 +169,6 @@ class FaceView extends $.Toybox.WatchUi.WatchFace {
     public function renderDynamicUI(dc as $.Toybox.Graphics.Dc) as Void {
         dc.setAntiAlias(true);
 
-        var mainColor = _isSleepMode ? $.FaceLogic.COLOR_DK_GRAY : COLOR_MAIN;
         var font = _hugeFont != null ? _hugeFont : $.Toybox.Graphics.FONT_NUMBER_THAI_HOT;
         var timeStr = $.FaceLogic.getTimeString(_hour, _min);
         
@@ -189,18 +177,12 @@ class FaceView extends $.Toybox.WatchUi.WatchFace {
             updateTimeMetrics(dc, timeStr, font);
         }
 
-        $.FaceRenderer.drawCachedTightText(dc, CX, Y_TIME, font, _timeCharStrings, _timeWidths, _timeTotalW, $.LayoutGenerated.TIME_TRACKING, $.DEBUG_ALIGNMENT, mainColor, _hugeFontHeight);
-
-        if (_isSleepMode) { 
-            dc.setAntiAlias(false);
-            return; 
-        }
+        $.FaceRenderer.drawCachedTightText(dc, CX, Y_TIME, font, _timeCharStrings, _timeWidths, _timeTotalW, $.LayoutGenerated.TIME_TRACKING, $.DEBUG_ALIGNMENT, COLOR_MAIN, _hugeFontHeight);
 
         dc.setColor(COLOR_MAIN, $.Toybox.Graphics.COLOR_TRANSPARENT);
         dc.drawText($.LayoutGenerated.HR_TEXT_X, Y_HR, FONT_SMALL, _data.hrStr, $.Toybox.Graphics.TEXT_JUSTIFY_LEFT);
         
         // Temperature Centered
-        dc.setColor(mainColor, $.Toybox.Graphics.COLOR_TRANSPARENT);
         dc.drawText($.LayoutGenerated.CX, $.LayoutGenerated.Y_WEATHER, FONT_SMALL, _data.tempStr, $.Toybox.Graphics.TEXT_JUSTIFY_CENTER);
 
         dc.setAntiAlias(false);
@@ -239,14 +221,10 @@ class FaceView extends $.Toybox.WatchUi.WatchFace {
         dc.setColor($.FaceLogic.COLOR_CYAN, COLOR_BG);
         
         // HR Touch Target
-        var hrTouchW = $.LayoutGenerated.TOUCH_HR_W;
-        var hrTouchH = $.LayoutGenerated.TOUCH_HR_H;
-        dc.drawRectangle(CX - hrTouchW/2, Y_HR, hrTouchW, hrTouchH);
+        dc.drawRectangle($.LayoutGenerated.TOUCH_HR_X1, $.LayoutGenerated.TOUCH_HR_Y1, $.LayoutGenerated.TOUCH_HR_W, $.LayoutGenerated.TOUCH_HR_H);
 
         // Temp Touch Target
-        var tempTouchW = $.LayoutGenerated.TOUCH_TEMP_W;
-        var tempTouchH = $.LayoutGenerated.TOUCH_TEMP_H;
-        dc.drawRectangle(CX - tempTouchW/2, $.LayoutGenerated.Y_WEATHER, tempTouchW, tempTouchH);
+        dc.drawRectangle($.LayoutGenerated.TOUCH_TEMP_X1, $.LayoutGenerated.TOUCH_TEMP_Y1, $.LayoutGenerated.TOUCH_TEMP_W, $.LayoutGenerated.TOUCH_TEMP_H);
     }
 
     public function updateLongTermData(clockTime as $.Toybox.System.ClockTime, dc as $.Toybox.Graphics.Dc) as Void {
@@ -254,9 +232,12 @@ class FaceView extends $.Toybox.WatchUi.WatchFace {
         _min = clockTime.min as $.Toybox.Lang.Number;
     }
 
-    function onEnterSleep() as Void { _isSleepMode = true; _lastUpdateMinute = -1; $.Toybox.WatchUi.requestUpdate(); }
+    function onEnterSleep() as Void { 
+        _lastUpdateMinute = -1; 
+        $.Toybox.WatchUi.requestUpdate(); 
+    }
+
     function onExitSleep() as Void { 
-        _isSleepMode = false; 
         _lastUpdateMinute = -1; 
         _lastBufferMinute = -1; // Force background redraw when waking up
         _data.refreshFromComplications(); // Query latest values immediately on wake

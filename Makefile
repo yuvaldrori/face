@@ -76,7 +76,7 @@ run-profile: profile
 	$(MONKEYDO) bin/face-profile.prg $(DEVICE)
 
 clean:
-	rm -rf bin/*.prg
+	rm -rf bin/*.prg bin/*.debug.xml bin/*.json bin/gen bin/internal-mir bin/external-mir
 	rm -f source/layoutGenerated.mc
 
 simulator:
@@ -112,4 +112,4 @@ test:
 # Memory profiling (heap check)
 heap-check: debug
 	@ss -tuln | grep -q ":1234 " || (echo "Simulator not ready. Starting/Waiting..." && $(MAKE) simulator)
-	$(MONKEYDO) $(DEBUG_PRG) $(DEVICE) -log
+	$(MONKEYDO) $(DEBUG_PRG) $(DEVICE)

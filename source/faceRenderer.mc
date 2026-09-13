@@ -33,12 +33,13 @@ module FaceRenderer {
     //
     function drawRingArc(dc as $.Toybox.Graphics.Dc, radius as $.Toybox.Lang.Number, ratio as $.Toybox.Lang.Float, color as $.Toybox.Graphics.ColorValue, cx as $.Toybox.Lang.Number, cy as $.Toybox.Lang.Number, width as $.Toybox.Lang.Number) as Void {
         if (ratio <= 0) { return; }
+        var activeRatio = (ratio > 1.0) ? 1.0 : ratio;
         dc.setColor(color, $.FaceLogic.COLOR_BLACK);
         dc.setPenWidth(width);
         var start = $.LayoutGenerated.ARC_START;
         var end = $.LayoutGenerated.ARC_END;
         var span = end - start;
-        var currentEnd = start + (span * ratio);
+        var currentEnd = start + (span * activeRatio);
         
         dc.drawArc(cx, cy, radius, $.Toybox.Graphics.ARC_COUNTER_CLOCKWISE, start, currentEnd.toNumber());
     }
@@ -52,8 +53,7 @@ module FaceRenderer {
         dc.fillCircle($.LayoutGenerated.HEART_LOBE_L_X, $.LayoutGenerated.HEART_LOBE_Y, r); 
         dc.fillCircle($.LayoutGenerated.HEART_LOBE_R_X, $.LayoutGenerated.HEART_LOBE_Y, r);
         
-        var pts = $.LayoutGenerated.HEART_POLY;
-        dc.fillPolygon([[pts[0][0], pts[0][1]], [pts[1][0], pts[1][1]], [pts[2][0], pts[2][1]]]);
+        dc.fillPolygon($.LayoutGenerated.HEART_POLY);
     }
 
 }

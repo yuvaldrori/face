@@ -24,15 +24,10 @@ class FaceDelegate extends $.Toybox.WatchUi.WatchFaceDelegate {
         var x = coords[0];
         var y = coords[1];
         
-        var data = _view._data;
-        var cx = $.LayoutGenerated.CX;
-
         // 1. Heart Rate Area Check
-        var hrY = $.LayoutGenerated.Y_HR;
-        var hrH = $.LayoutGenerated.TOUCH_HR_H;
-        var hrW = $.LayoutGenerated.TOUCH_HR_W;
-        if (y >= hrY && y <= (hrY + hrH) && x >= (cx - hrW/2) && x <= (cx + hrW/2)) {
-            var id = data._idHR;
+        if (y >= $.LayoutGenerated.TOUCH_HR_Y1 && y <= $.LayoutGenerated.TOUCH_HR_Y2 &&
+            x >= $.LayoutGenerated.TOUCH_HR_X1 && x <= $.LayoutGenerated.TOUCH_HR_X2) {
+            var id = _view._data._idHR;
             if (id != null) {
                 Complications.exitTo(id as Complications.Id);
                 return true;
@@ -40,11 +35,9 @@ class FaceDelegate extends $.Toybox.WatchUi.WatchFaceDelegate {
         }
 
         // 2. Temperature Area Check
-        var tempY = $.LayoutGenerated.Y_WEATHER;
-        var tempH = $.LayoutGenerated.TOUCH_TEMP_H;
-        var tempW = $.LayoutGenerated.TOUCH_TEMP_W;
-        if (y >= tempY && y <= (tempY + tempH) && x >= (cx - tempW/2) && x <= (cx + tempW/2)) {
-            var id = data._idWeatherTemp;
+        if (y >= $.LayoutGenerated.TOUCH_TEMP_Y1 && y <= $.LayoutGenerated.TOUCH_TEMP_Y2 &&
+            x >= $.LayoutGenerated.TOUCH_TEMP_X1 && x <= $.LayoutGenerated.TOUCH_TEMP_X2) {
+            var id = _view._data._idWeatherTemp;
             if (id != null) {
                 Complications.exitTo(id as Complications.Id);
                 return true;

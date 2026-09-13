@@ -22,10 +22,9 @@ The display palette is limited. To prevent UI elements (like the Clock) from "bi
 ## 2. Rendering Strategy & Optimization
 
 ### Reactive Data Model & Smart Redraw
-The watch face utilizes the **Toybox.Complications** API for primary data streams (Solar, Steps, Battery, Heart Rate). 
-- **Gaze-Activated Refresh:** To maximize battery life, background rings (Solar, Steps, Battery) are pre-rendered into a static buffer. This buffer is updated **only** when the user looks at the watch (`onExitSleep`) or when the minute changes.
-- **Selective Redraw:** Sensor updates received via `onComplicationChanged` only trigger a background buffer refresh if the watch is NOT in sleep mode.
-- **Throttled Fallback:** The `updateSystemStatsFallback()` method is throttled to **5-minute intervals** to prevent redundant CPU wakeups while ensuring data consistency.
+The watch face utilizes the **Toybox.Complications** API for primary data streams (Steps, Battery, Heart Rate, Weather Temperature). 
+- **Gaze-Activated Refresh:** To maximize battery life, background rings (Battery, Steps) are pre-rendered into a static buffer. This buffer is updated when the user looks at the watch (`onExitSleep`) or when the minute changes.
+- **Immediate Data Sync:** Sensor updates received via `onComplicationChanged` update internal state and request updates directly. Active wake queries latest complication values on `onExitSleep`.
 
 ### Huge Vector Typography & Caching
 To achieve a bold, screen-filling time display that exceeds standard font limits:
@@ -33,10 +32,10 @@ To achieve a bold, screen-filling time display that exceeds standard font limits
 - **Custom Tracking (Kerning):** Character spacing is manually tightened using a custom rendering loop (e.g., **-14px** tracking via `$.LayoutGenerated.TIME_TRACKING`).
 - **Width Caching (Performance):** Vector font width calculations are computationally expensive. Character widths and total string dimensions are **cached once per minute** (or when the time string changes) to minimize per-frame overhead.
 
-### The "Fenix 8 Solar Quirk": Sleep & Focus Detection
-Research on actual fenix 8 hardware confirms that Focus Mode flags (like `focusMode == 1`) are not consistently exposed to third-party watch faces.
-- **The Standard Trigger:** Sleep visuals (dimming, hiding rings) must rely on the system `doNotDisturb` flag.
-- **Lifecycle Sync:** The `onEnterSleep()` and `onExitSleep()` callbacks provide the primary trigger for low-power state transitions, synced with the `_isSleepMode` state.
+### Sleep Mode Architecture
+Because Connect IQ lacks API access to retrieve scheduled alarm times, night-time sleep mode is delegated directly to the native Garmin Sleep Mode watch face.
+- The custom watch face operates exclusively as an always-on, high-contrast daytime watch face.
+- DND update suppression, visual dimming, and complication hiding have been deprecated.
 
 ## 3. Automation & Spatial Math
 
@@ -44,7 +43,7 @@ The project uses a comprehensive `Makefile` to orchestrate the complex build and
 
 ### UI Generation & Static Layout
 To maintain peak performance, all UI layout constants MUST be managed via `scripts/generate_layout.sh`.
-- **Zero Runtime Math:** Source code (`source/`) MUST NOT perform layout-related arithmetic. This includes character tracking, icon dimensions, heart lobe centers, and ray offsets. All such values must be consumed as pre-calculated constants from `$.LayoutGenerated`.
+- **Zero Runtime Math:** Source code (`source/`) MUST NOT perform layout-related arithmetic. This includes character tracking, icon dimensions, heart lobe centers, ray offsets, and touch hitboxes (`TOUCH_HR_X1`, `TOUCH_HR_X2`, `TOUCH_HR_Y1`, `TOUCH_HR_Y2`, `TOUCH_TEMP_X1`, `TOUCH_TEMP_X2`, `TOUCH_TEMP_Y1`, `TOUCH_TEMP_Y2`). All such values must be consumed as pre-calculated constants from `$.LayoutGenerated`.
 - **Software Math Only:** The script must perform all geometric and trigonometric calculations using tools (e.g., `awk`). 
 - **No Magic Comments:** Never use manual calculations in comments to derive numbers. Every value must be programmatically derived from core display metrics or documented font heights.
 
@@ -65,12 +64,14 @@ The project maintains a professional-grade **Alignment Overlay** to verify geome
 - **Visibility:** Uses high-contrast `COLOR_RED` for crosshairs and **green bounding boxes** for character-level alignment. 
 - **Sync:** The debug bounding boxes for the "Huge" digits must be derived using the same cached width logic as the visual output to ensure absolute parity.
 
-## 5. Quality Assurance
+## 6. Quality Assurance
 
 - **Unit Tests:** `source/faceTests.mc` contains geometric validation, reactive logic, and palette integrity tests. 
-    - **`testThrottledFallback`**: formally verifies that system data refreshes are restricted to appropriate intervals.
+    - **`testAlwaysOnStaticUI`**: Verifies that static arcs and heart icons render properly with active data.
+    - **`testRingArcClamping`**: Formally verifies ratio clamping preventing arc overshoots on the hardware driver.
     - **`testStepRatio`**: Validates the math for the Step ring, including null handling and goal over-achievement.
     - **`testPaletteCompleteness`**: Ensures all colors (including **Cyan**) are explicitly defined in the static buffer's 4-bit palette.
+    - **`testTouchTargets`**: Validates pre-calculated bounding coordinates for touch hitboxes.
 - **Memory Profiling:**
-    - **`make heap-check`**: Runs the debug PRG in the simulator with the `-log` flag. Aim to keep the watch face under **96KB** for maximum compatibility.
+    - **`make heap-check`**: Runs the debug PRG in the simulator. Aim to keep the watch face under **96KB** for maximum compatibility.
 - **Target Verification:** Always validate changes on the actual `fenix8solar47mm` hardware. Drivers differ significantly even between 260x260 models.
