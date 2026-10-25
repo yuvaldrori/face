@@ -9,47 +9,38 @@ import Toybox.ActivityMonitor;
 import Toybox.WatchUi;
 
 class FaceComplications {
-    
+
     // Data State
-    public var batteryLevel as Float = 0.0;
     public var batteryRatio as Float = 0.0;
     public var stepRatio as Float = 0.0;
-    public var hrValue as Number = -1;
     public var hrStr as String = FaceLogic.STR_DASHES;
     public var tempStr as String = FaceLogic.STR_TEMP_DASHES;
 
-    // Internal tracking for buffer refresh
-    public var needsBackgroundRedraw as Boolean = false;
+    // Internal tracking for static buffer refresh
+    public var needsBackgroundRedraw as Boolean = true;
 
     // Complication IDs
-    public var _idSteps as Complications.Id? = null;
-    public var _idBattery as Complications.Id? = null;
-    public var _idHR as Complications.Id? = null;
-    public var _idWeatherTemp as Complications.Id? = null;
+    public var idSteps as Complications.Id? = null;
+    public var idBattery as Complications.Id? = null;
+    public var idHR as Complications.Id? = null;
+    public var idWeatherTemp as Complications.Id? = null;
+    private var _complicationIds as Array<Complications.Id?> = [] as Array<Complications.Id?>;
 
     function initialize() {
         Complications.registerComplicationChangeCallback(self.method(:onComplicationChanged));
-        
-        _idSteps = new Complications.Id(Complications.COMPLICATION_TYPE_STEPS);
-        _idBattery = new Complications.Id(Complications.COMPLICATION_TYPE_BATTERY);
-        _idHR = new Complications.Id(Complications.COMPLICATION_TYPE_HEART_RATE);
-        _idWeatherTemp = new Complications.Id(Complications.COMPLICATION_TYPE_CURRENT_TEMPERATURE);
 
-        var ids = [_idSteps, _idBattery, _idHR, _idWeatherTemp];
-        for (var i = 0; i < ids.size(); i++) {
+        idSteps = new Complications.Id(Complications.COMPLICATION_TYPE_STEPS);
+        idBattery = new Complications.Id(Complications.COMPLICATION_TYPE_BATTERY);
+        idHR = new Complications.Id(Complications.COMPLICATION_TYPE_HEART_RATE);
+        idWeatherTemp = new Complications.Id(Complications.COMPLICATION_TYPE_CURRENT_TEMPERATURE);
+        _complicationIds = [idSteps, idBattery, idHR, idWeatherTemp];
+
+        for (var i = 0; i < _complicationIds.size(); i++) {
             try {
-                Complications.subscribeToUpdates(ids[i]);
-            } catch (e) {
-                if ($.Toybox.System has :println) {
-                    var msg = e.getErrorMessage();
-                    if (msg != null && msg.find("Permission") != null) {
-                        $.Toybox.System.println("Permission Denied: Complication " + ids[i]);
-                    } else {
-                        $.Toybox.System.println("Subscription Failed: " + ids[i] + " (" + (msg != null ? msg : "Unknown Error") + ")");
-                    }
-                }
-            }
+                Complications.subscribeToUpdates(_complicationIds[i]);
+            } catch (e) {}
         }
+        refreshFromComplications();
     }
 
     //
@@ -57,46 +48,44 @@ class FaceComplications {
     //
     function onComplicationChanged(id as Complications.Id) as Void {
         var complication = Complications.getComplication(id) as $.Toybox.Complications.Complication?;
-        if (complication == null) { return; }
-        var val = complication.value;
-        if (val == null) { return; }
+        if (complication == null || complication.value == null) { return; }
 
-        updateComplicationValue(id, val);
+        updateComplicationValue(id, complication.value as $.Toybox.Lang.Object);
         $.Toybox.WatchUi.requestUpdate();
     }
 
     //
-    // Internal helper to update internal state from complication values
+    // Update internal state from complication values
     //
-    private function updateComplicationValue(id as Complications.Id, val as $.Toybox.Lang.Object) as Void {
-        if (id.equals(_idSteps)) {
+    public function updateComplicationValue(id as Complications.Id, val as $.Toybox.Lang.Object) as Void {
+        if (id.equals(idSteps)) {
             var info = $.Toybox.ActivityMonitor.getInfo();
             var goal = (info != null) ? info.stepGoal : null;
-            stepRatio = $.FaceLogic.getStepRatio(val as $.Toybox.Lang.Numeric, goal);
-            needsBackgroundRedraw = true;
-        } else if (id.equals(_idBattery)) {
-            batteryLevel = (val as $.Toybox.Lang.Numeric).toFloat();
-            var ratio = batteryLevel / $.FaceLogic.PERCENT_MAX;
-            batteryRatio = (ratio > 1.0) ? 1.0 : ((ratio < 0.0) ? 0.0 : ratio);
-            needsBackgroundRedraw = true;
-        } else if (id.equals(_idHR)) {
-            var hr = (val as $.Toybox.Lang.Number);
-            if (hr != hrValue) {
-                hrValue = hr;
-                hrStr = $.FaceLogic.getHeartRateString(hr == -1 ? null : hr);
+            var newRatio = $.FaceLogic.getStepRatio(val as $.Toybox.Lang.Numeric, goal);
+            if (newRatio != stepRatio) {
+                stepRatio = newRatio;
+                needsBackgroundRedraw = true;
             }
-        } else if (id.equals(_idWeatherTemp)) {
+        } else if (id.equals(idBattery)) {
+            var newRatio = $.FaceLogic.getStepRatio(val as $.Toybox.Lang.Numeric, $.FaceLogic.PERCENT_MAX);
+            if (newRatio != batteryRatio) {
+                batteryRatio = newRatio;
+                needsBackgroundRedraw = true;
+            }
+        } else if (id.equals(idHR)) {
+            var hr = val as $.Toybox.Lang.Number;
+            hrStr = $.FaceLogic.getHeartRateString(hr == -1 ? null : hr);
+        } else if (id.equals(idWeatherTemp)) {
             tempStr = $.FaceLogic.getTempString(val as $.Toybox.Lang.Numeric);
         }
     }
 
     //
-    // Force immediate data sync from all complications when waking up
+    // Query latest complication values on wake
     //
     public function refreshFromComplications() as Void {
-        var ids = [_idSteps, _idBattery, _idHR, _idWeatherTemp];
-        for (var i = 0; i < ids.size(); i++) {
-            var id = ids[i];
+        for (var i = 0; i < _complicationIds.size(); i++) {
+            var id = _complicationIds[i];
             if (id != null) {
                 var complication = Complications.getComplication(id) as $.Toybox.Complications.Complication?;
                 if (complication != null && complication.value != null) {
@@ -105,6 +94,5 @@ class FaceComplications {
             }
         }
     }
-
 
 }

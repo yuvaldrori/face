@@ -5,7 +5,6 @@
 
 import Toybox.WatchUi;
 import Toybox.Complications;
-import Toybox.Graphics;
 
 class FaceDelegate extends $.Toybox.WatchUi.WatchFaceDelegate {
 
@@ -23,11 +22,11 @@ class FaceDelegate extends $.Toybox.WatchUi.WatchFaceDelegate {
         var coords = evt.getCoordinates();
         var x = coords[0];
         var y = coords[1];
-        
+
         // 1. Heart Rate Area Check
         if (y >= $.LayoutGenerated.TOUCH_HR_Y1 && y <= $.LayoutGenerated.TOUCH_HR_Y2 &&
             x >= $.LayoutGenerated.TOUCH_HR_X1 && x <= $.LayoutGenerated.TOUCH_HR_X2) {
-            var id = _view._data._idHR;
+            var id = _view.data.idHR;
             if (id != null) {
                 Complications.exitTo(id as Complications.Id);
                 return true;
@@ -37,7 +36,7 @@ class FaceDelegate extends $.Toybox.WatchUi.WatchFaceDelegate {
         // 2. Temperature Area Check
         if (y >= $.LayoutGenerated.TOUCH_TEMP_Y1 && y <= $.LayoutGenerated.TOUCH_TEMP_Y2 &&
             x >= $.LayoutGenerated.TOUCH_TEMP_X1 && x <= $.LayoutGenerated.TOUCH_TEMP_X2) {
-            var id = _view._data._idWeatherTemp;
+            var id = _view.data.idWeatherTemp;
             if (id != null) {
                 Complications.exitTo(id as Complications.Id);
                 return true;

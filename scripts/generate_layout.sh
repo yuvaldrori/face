@@ -24,8 +24,10 @@ RING_STEPS_R=$(awk "BEGIN { print int($OUTER_R - $RING_WIDTH - $INNER_RING_GAP) 
 # Arc Angles (Wider for clipping to horizontal)
 ARC_START=200
 ARC_END=340
+ARC_SPAN=$(awk "BEGIN { print int($ARC_END - $ARC_START) }")
 # Vertical clip point for the top of the arcs
 RING_CLIP_Y=190
+RING_CLIP_H=$(awk "BEGIN { print int($HEIGHT - $RING_CLIP_Y) }")
 
 # --- Huge Vector Font Positioning ---
 HUGE_FONT_H=180
@@ -51,10 +53,6 @@ HR_TOTAL_W=$(awk "BEGIN { print int($HR_ICON_W + $HR_GAP + $HR_TEXT_EST_W) }")
 HR_START_X=$(awk "BEGIN { print int($CX - ($HR_TOTAL_W / 2)) }")
 HR_X=$(awk "BEGIN { print int($HR_START_X + ($HR_ICON_W / 2)) }")
 HR_TEXT_X=$(awk "BEGIN { print int($HR_START_X + $HR_ICON_W + $HR_GAP) }")
-
-# --- Weather Layout (Temperature Only - Centered) ---
-TEMP_TEXT_EST_W=40
-TEMP_X=$(awk "BEGIN { print int($CX - ($TEMP_TEXT_EST_W / 2)) }")
 
 # --- Touch Targets ---
 TOUCH_HR_W=80
@@ -85,6 +83,7 @@ HEART_V_ANCHOR=15
 HEART_LOBE_L_X=$(awk "BEGIN { print int($HR_X - $HEART_LOBE_OFFSET) }")
 HEART_LOBE_R_X=$(awk "BEGIN { print int($HR_X + $HEART_LOBE_OFFSET) }")
 HEART_LOBE_Y=$(awk "BEGIN { print int($Y_HR + $HEART_V_ANCHOR + $HEART_LOBE_Y_OFFSET) }")
+HR_LEFT=$(awk "BEGIN { print int($HEART_LOBE_L_X - $HEART_LOBE_R) }")
 
 # Pre-calculate Heart Polygon (Sharper, more vertices for smoothness)
 P1_X=$(awk "BEGIN { print int($HR_X - $HEART_POLY_H_OFFSET) }")
@@ -102,29 +101,29 @@ module LayoutGenerated {
     const CX = $CX;
     const CY = $CY;
     const SCREEN_R = $SCREEN_R;
-    
+
     const RING_WIDTH = $RING_WIDTH;
     const RING_BATT_R = $RING_BATT_R;
     const RING_STEPS_R = $RING_STEPS_R;
-    
+
     const ARC_START = $ARC_START;
     const ARC_END = $ARC_END;
+    const ARC_SPAN = $ARC_SPAN;
     const RING_CLIP_Y = $RING_CLIP_Y;
+    const RING_CLIP_H = $RING_CLIP_H;
 
     const Y_TIME = $Y_TIME;
     const HUGE_FONT_SIZE = $HUGE_FONT_H;
     const TIME_TRACKING = -14;
 
-    const HR_ICON_W = $HR_ICON_W;
-    const HR_GAP = $HR_GAP;
     const Y_HR = $Y_HR;
-    const HR_X = $HR_X;
+    const HR_LEFT = $HR_LEFT;
     const HR_TEXT_X = $HR_TEXT_X;
     const HEART_LOBE_R = $HEART_LOBE_R;
     const HEART_LOBE_L_X = $HEART_LOBE_L_X;
     const HEART_LOBE_R_X = $HEART_LOBE_R_X;
     const HEART_LOBE_Y = $HEART_LOBE_Y;
-    
+
     const HEART_POLY = $HEART_POLY_MC;
 
     const Y_WEATHER = $Y_WEATHER;
@@ -142,7 +141,7 @@ module LayoutGenerated {
     const TOUCH_TEMP_X2 = $TOUCH_TEMP_X2;
     const TOUCH_TEMP_Y1 = $TOUCH_TEMP_Y1;
     const TOUCH_TEMP_Y2 = $TOUCH_TEMP_Y2;
-    
+
     const PEN_WIDTH_DEBUG = 1;
 }
 EOM

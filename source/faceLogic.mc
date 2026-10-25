@@ -1,13 +1,13 @@
 //
 // FaceLogic.mc
-// Stateless business logic and geometric calculations
+// Stateless business logic and formatting helpers
 //
 
 import Toybox.Lang;
 import Toybox.Graphics;
 
 module FaceLogic {
-    
+
     // Hardware-verified Palette Constants (Saturated for MIP)
     const COLOR_BLACK = $.Toybox.Graphics.COLOR_BLACK as $.Toybox.Graphics.ColorValue;
     const COLOR_DK_GRAY = $.Toybox.Graphics.COLOR_DK_GRAY as $.Toybox.Graphics.ColorValue;
@@ -20,7 +20,7 @@ module FaceLogic {
 
     // Constants for business logic
     const PERCENT_MAX = 100.0;
-    const BATT_THRESHOLD_LOW = 20.0;
+    const BATT_THRESHOLD_LOW = 0.20;
 
     const STR_DASHES = "--";
     const STR_TEMP_DASHES = "--°";
@@ -33,7 +33,7 @@ module FaceLogic {
     }
 
     //
-    // Get the required 16-color palette for the static background buffer
+    // Get the required palette for the static background buffer
     //
     function getRequiredPalette() as $.Toybox.Lang.Array<$.Toybox.Graphics.ColorValue> {
         return [
@@ -52,7 +52,7 @@ module FaceLogic {
     // Format hour and minute into a 4-digit string (e.g. 0905)
     //
     function getTimeString(hour as $.Toybox.Lang.Number, min as $.Toybox.Lang.Number) as $.Toybox.Lang.String {
-        return $.Toybox.Lang.format("$1$$2$", [hour.format("%02d"), min.format("%02d")]);
+        return hour.format("%02d") + min.format("%02d");
     }
 
     //
@@ -63,28 +63,20 @@ module FaceLogic {
     }
 
     //
-
-
+    // Calculate clamped ratio [0.0, 1.0] against a target goal (defaults to 10000.0)
     //
     function getStepRatio(steps as $.Toybox.Lang.Numeric?, goal as $.Toybox.Lang.Numeric?) as $.Toybox.Lang.Float {
         if (steps == null) { return 0.0; }
         var activeGoal = (goal != null && goal > 0) ? goal.toFloat() : 10000.0;
         var ratio = steps.toFloat() / activeGoal;
-        return (ratio > 1.0) ? 1.0 : ratio;
+        return (ratio > 1.0) ? 1.0 : ((ratio < 0.0) ? 0.0 : ratio);
     }
 
     //
-    // Get color for steps ring
+    // Get color for battery ring based on clamped ratio [0.0, 1.0]
     //
-    function getStepColor() as $.Toybox.Graphics.ColorValue {
-        return COLOR_CYAN;
-    }
-
-    //
-    // Check if a full background update is required based on minute change
-    //
-    function needsFullUpdate(lastMinute as $.Toybox.Lang.Number, currentMinute as $.Toybox.Lang.Number) as $.Toybox.Lang.Boolean {
-        return lastMinute != currentMinute;
+    function getBatteryColor(ratio as $.Toybox.Lang.Float) as $.Toybox.Graphics.ColorValue {
+        return (ratio <= BATT_THRESHOLD_LOW) ? COLOR_RED : COLOR_GREEN;
     }
 
 }

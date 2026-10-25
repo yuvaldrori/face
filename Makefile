@@ -1,5 +1,5 @@
 # Garmin Connect IQ Makefile for face
-SDK_HOME = $(HOME)/.Garmin/ConnectIQ/Sdks/connectiq-sdk-lin-9.2.0-2026-06-09-92a1605b2
+SDK_HOME = $(HOME)/.Garmin/ConnectIQ/Sdks/connectiq-sdk-lin-9.3.0-2026-10-20-95888f262
 MONKEYC = $(SDK_HOME)/bin/monkeyc
 MONKEYDO = $(SDK_HOME)/bin/monkeydo
 SIMULATOR = $(SDK_HOME)/bin/simulator
@@ -14,7 +14,7 @@ RELEASE_PRG = bin/face-release.prg
 TEST_PRG = bin/face-test.prg
 
 # Build flags
-COMMON_FLAGS = -d $(DEVICE) -y $(DEVELOPER_KEY) -w -l 3
+COMMON_FLAGS = -d $(DEVICE) -y $(DEVELOPER_KEY) -w -l 3 --no-gen-styles
 
 .PHONY: help all debug release clean run simulator test check-sim wait-sim generate run-align
 
@@ -107,7 +107,7 @@ test:
 	$(MAKE) generate
 	$(MONKEYC) $(COMMON_FLAGS) -f $(JUNGLE) -t -o $(TEST_PRG)
 	@ss -tuln | grep -q ":1234 " || (echo "Simulator not ready. Starting/Waiting..." && $(MAKE) simulator)
-	$(MONKEYDO) $(TEST_PRG) $(DEVICE) -t || ( [ $$? -eq 1 ] && echo "Tests completed (checking status above)..." )
+	@./scripts/test_robust.sh $(TEST_PRG) $(DEVICE) $(MONKEYDO)
 
 # Memory profiling (heap check)
 heap-check: debug
