@@ -1,22 +1,25 @@
 # Garmin Connect IQ Makefile for face
-SDK_HOME = $(HOME)/.Garmin/ConnectIQ/Sdks/connectiq-sdk-lin-9.3.0-2026-10-20-95888f262
+SDK_HOME ?= $(HOME)/.Garmin/ConnectIQ/Sdks/connectiq-sdk-lin-9.3.0-2026-10-20-95888f262
 MONKEYC = $(SDK_HOME)/bin/monkeyc
 MONKEYDO = $(SDK_HOME)/bin/monkeydo
 SIMULATOR = $(SDK_HOME)/bin/simulator
-DEVELOPER_KEY = $(HOME)/developer_key
+DEVELOPER_KEY ?= $(HOME)/developer_key
 DEVICE = fenix8solar47mm
 JUNGLE = monkey.jungle
 DEBUG_JUNGLE = debug.jungle
+LAYOUT_GEN = source/layoutGenerated.mc
 
 # Output names
 DEBUG_PRG = bin/face-debug.prg
+ALIGN_PRG = bin/face-debug-align.prg
+PROFILE_PRG = bin/face-profile.prg
 RELEASE_PRG = bin/face-release.prg
 TEST_PRG = bin/face-test.prg
 
 # Build flags
 COMMON_FLAGS = -d $(DEVICE) -y $(DEVELOPER_KEY) -w -l 3 --no-gen-styles
 
-.PHONY: help all debug release clean run simulator test check-sim wait-sim generate run-align
+.PHONY: help all debug release debug-align profile run-profile heap-check clean run simulator ensure-sim test check-sim wait-sim generate run-align
 
 all: debug
 
@@ -33,7 +36,7 @@ help:
 	@echo "  clean         Remove build artifacts and generated files"
 	@echo ""
 	@echo "Development & Debugging:"
-	@echo "  generate      Regenerate layout and weather strings"
+	@echo "  generate      Regenerate layout constants"
 	@echo "  debug-align   Build with alignment overlay enabled"
 	@echo "  run-align     Run with alignment overlay enabled"
 	@echo "  profile       Build for performance profiling (-k flag)"
@@ -45,44 +48,48 @@ help:
 	@echo "  check-sim     Check if simulator process is running"
 	@echo "  wait-sim      Wait for simulator to be ready on port 1234"
 
-# Generate layout constants
+# Generate layout constants when script changes (or forced via `make generate`)
+$(LAYOUT_GEN): scripts/generate_layout.sh
+	@./scripts/generate_layout.sh 260 260
+
 generate:
 	@./scripts/generate_layout.sh 260 260
 
-debug: generate
+debug: $(LAYOUT_GEN)
 	@mkdir -p bin
 	$(MONKEYC) $(COMMON_FLAGS) -f $(JUNGLE) -g -o $(DEBUG_PRG)
 
-release: generate
+release: $(LAYOUT_GEN)
 	@mkdir -p bin
 	$(MONKEYC) $(COMMON_FLAGS) -f $(JUNGLE) -r -O 3p -o $(RELEASE_PRG)
 
 # Debug with alignment overlay
-debug-align: generate
+debug-align: $(LAYOUT_GEN)
 	@mkdir -p bin
-	$(MONKEYC) $(COMMON_FLAGS) -f $(DEBUG_JUNGLE) -g -o bin/face-debug-align.prg
+	$(MONKEYC) $(COMMON_FLAGS) -f $(DEBUG_JUNGLE) -g -o $(ALIGN_PRG)
 
-run-align: debug-align
-	@ss -tuln | grep -q ":1234 " || (echo "Simulator not ready. Starting/Waiting..." && $(MAKE) simulator)
-	$(MONKEYDO) bin/face-debug-align.prg $(DEVICE)
+run-align: debug-align ensure-sim
+	"$(MONKEYDO)" $(ALIGN_PRG) $(DEVICE)
 
 # Profile build (enables -k flag)
-profile: generate
+profile: $(LAYOUT_GEN)
 	@mkdir -p bin
-	$(MONKEYC) $(COMMON_FLAGS) -f $(JUNGLE) -g -k -o bin/face-profile.prg
+	$(MONKEYC) $(COMMON_FLAGS) -f $(JUNGLE) -g -k -o $(PROFILE_PRG)
 
-run-profile: profile
-	@ss -tuln | grep -q ":1234 " || (echo "Simulator not ready. Starting/Waiting..." && $(MAKE) simulator)
-	$(MONKEYDO) bin/face-profile.prg $(DEVICE)
+run-profile: profile ensure-sim
+	"$(MONKEYDO)" $(PROFILE_PRG) $(DEVICE)
 
 clean:
 	rm -rf bin/*.prg bin/*.debug.xml bin/*.json bin/gen bin/internal-mir bin/external-mir
-	rm -f source/layoutGenerated.mc
+	rm -f $(LAYOUT_GEN)
 
 simulator:
 	@echo "Starting simulator..."
 	@nohup $(SIMULATOR) > /dev/null 2>&1 &
 	@$(MAKE) wait-sim
+
+ensure-sim:
+	@ss -tuln | grep -q ":1234 " || (echo "Simulator not ready. Starting/Waiting..." && $(MAKE) simulator)
 
 check-sim:
 	@pgrep -f "$(SIMULATOR)" > /dev/null && echo "Simulator process is running." || echo "Simulator process is NOT running."
@@ -98,18 +105,13 @@ wait-sim:
 	done; \
 	echo "Timeout waiting for simulator."; exit 1
 
-run: debug
-	@ss -tuln | grep -q ":1234 " || (echo "Simulator not ready. Starting/Waiting..." && $(MAKE) simulator)
-	$(MONKEYDO) $(DEBUG_PRG) $(DEVICE)
+run: debug ensure-sim
+	"$(MONKEYDO)" $(DEBUG_PRG) $(DEVICE)
 
-test:
+test: $(LAYOUT_GEN) ensure-sim
 	@mkdir -p bin
-	$(MAKE) generate
 	$(MONKEYC) $(COMMON_FLAGS) -f $(JUNGLE) -t -o $(TEST_PRG)
-	@ss -tuln | grep -q ":1234 " || (echo "Simulator not ready. Starting/Waiting..." && $(MAKE) simulator)
-	@./scripts/test_robust.sh $(TEST_PRG) $(DEVICE) $(MONKEYDO)
+	@./scripts/test_robust.sh $(TEST_PRG) $(DEVICE) "$(MONKEYDO)"
 
-# Memory profiling (heap check)
-heap-check: debug
-	@ss -tuln | grep -q ":1234 " || (echo "Simulator not ready. Starting/Waiting..." && $(MAKE) simulator)
-	$(MONKEYDO) $(DEBUG_PRG) $(DEVICE)
+# Memory profiling (debug build logs heap stats in onLayout)
+heap-check: run

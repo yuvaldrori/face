@@ -1,147 +1,145 @@
 #!/bin/bash
+set -euo pipefail
 
-# Garmin Connect IQ Layout Generator for Fenix 8 47mm Solar (MIP) - REDESIGN
+# Garmin Connect IQ Layout Generator for Fenix 8 47mm Solar (MIP)
 WIDTH=${1:-260}
 HEIGHT=${2:-260}
 MC_OUT="source/layoutGenerated.mc"
 
-CX=$(awk "BEGIN { print int($WIDTH / 2) }")
-CY=$(awk "BEGIN { print int($HEIGHT / 2) }")
-
-# --- Display Geometry Metrics ---
-SCREEN_R=$(awk "BEGIN { print int($WIDTH / 2) - 1 }")
-
-# --- Ring Configuration (Bottom arcs only) ---
-OUTER_R=120
-RING_WIDTH=12
-INNER_RING_GAP=2
-
-# Ring 1: Outer (Battery)
-RING_BATT_R=$OUTER_R
-# Ring 2: Inner (Steps)
-RING_STEPS_R=$(awk "BEGIN { print int($OUTER_R - $RING_WIDTH - $INNER_RING_GAP) }")
-
-# Arc Angles (Wider for clipping to horizontal)
-ARC_START=200
-ARC_END=340
-ARC_SPAN=$(awk "BEGIN { print int($ARC_END - $ARC_START) }")
-# Vertical clip point for the top of the arcs
-RING_CLIP_Y=190
-RING_CLIP_H=$(awk "BEGIN { print int($HEIGHT - $RING_CLIP_Y) }")
-
-# --- Huge Vector Font Positioning ---
-HUGE_FONT_H=180
-# Center the font vertically, then nudge up slightly to make room for footer data
-TIME_V_OFFSET=10
-Y_TIME=$(awk "BEGIN { print int($CY - ($HUGE_FONT_H / 2) - $TIME_V_OFFSET) }")
-
-# --- HR Positioning (Above time) ---
-# Fixed gap from the top of the Time bounding box
-HR_V_GAP=22
-Y_HR=$(awk "BEGIN { print int($Y_TIME - $HR_V_GAP) }")
-
-# --- Weather Positioning (Below time) ---
-# Nudge up slightly from the literal bottom of the huge font to tighten the layout
-WEATHER_V_NUDGE=25
-Y_WEATHER=$(awk "BEGIN { print int($Y_TIME + $HUGE_FONT_H - $WEATHER_V_NUDGE) }")
-
-# --- HR Layout ---
-HR_ICON_W=24
-HR_GAP=8
-HR_TEXT_EST_W=40
-HR_TOTAL_W=$(awk "BEGIN { print int($HR_ICON_W + $HR_GAP + $HR_TEXT_EST_W) }")
-HR_START_X=$(awk "BEGIN { print int($CX - ($HR_TOTAL_W / 2)) }")
-HR_X=$(awk "BEGIN { print int($HR_START_X + ($HR_ICON_W / 2)) }")
-HR_TEXT_X=$(awk "BEGIN { print int($HR_START_X + $HR_ICON_W + $HR_GAP) }")
-
-# --- Touch Targets ---
-TOUCH_HR_W=80
-TOUCH_HR_H=30
-TOUCH_TEMP_W=60
-TOUCH_TEMP_H=30
-
-TOUCH_HR_X1=$(awk "BEGIN { print int($CX - ($TOUCH_HR_W / 2)) }")
-TOUCH_HR_X2=$(awk "BEGIN { print int($CX + ($TOUCH_HR_W / 2)) }")
-TOUCH_HR_Y1=$Y_HR
-TOUCH_HR_Y2=$(awk "BEGIN { print int($Y_HR + $TOUCH_HR_H) }")
-
-TOUCH_TEMP_X1=$(awk "BEGIN { print int($CX - ($TOUCH_TEMP_W / 2)) }")
-TOUCH_TEMP_X2=$(awk "BEGIN { print int($CX + ($TOUCH_TEMP_W / 2)) }")
-TOUCH_TEMP_Y1=$Y_WEATHER
-TOUCH_TEMP_Y2=$(awk "BEGIN { print int($Y_WEATHER + $TOUCH_TEMP_H) }")
-
-# --- Smooth Heart Icon (Using more points for a rounded look) ---
-HEART_LOBE_R=7
-HEART_LOBE_OFFSET=6
-HEART_LOBE_Y_OFFSET=-2
-HEART_POLY_H_OFFSET=13
-HEART_POLY_TIP_V=14
-# Internal vertical anchor for heart primitives
-HEART_V_ANCHOR=15
-
-# Heart Lobe Positions
-HEART_LOBE_L_X=$(awk "BEGIN { print int($HR_X - $HEART_LOBE_OFFSET) }")
-HEART_LOBE_R_X=$(awk "BEGIN { print int($HR_X + $HEART_LOBE_OFFSET) }")
-HEART_LOBE_Y=$(awk "BEGIN { print int($Y_HR + $HEART_V_ANCHOR + $HEART_LOBE_Y_OFFSET) }")
-HR_LEFT=$(awk "BEGIN { print int($HEART_LOBE_L_X - $HEART_LOBE_R) }")
-
-# Pre-calculate Heart Polygon (Sharper, more vertices for smoothness)
-P1_X=$(awk "BEGIN { print int($HR_X - $HEART_POLY_H_OFFSET) }")
-P1_Y=$(awk "BEGIN { print int($Y_HR + $HEART_V_ANCHOR + $HEART_LOBE_Y_OFFSET + 2) }")
-P2_X=$(awk "BEGIN { print int($HR_X + $HEART_POLY_H_OFFSET) }")
-P2_Y=$(awk "BEGIN { print int($Y_HR + $HEART_V_ANCHOR + $HEART_LOBE_Y_OFFSET + 2) }")
-P3_X=$(awk "BEGIN { print int($HR_X) }")
-P3_Y=$(awk "BEGIN { print int($Y_HR + $HEART_V_ANCHOR + $HEART_POLY_TIP_V) }")
-HEART_POLY_MC="[[$P1_X, $P1_Y], [$P2_X, $P2_Y], [$P3_X, $P3_Y]]"
-
-cat << EOM > "$MC_OUT"
-module LayoutGenerated {
-    const WIDTH = $WIDTH;
-    const HEIGHT = $HEIGHT;
-    const CX = $CX;
-    const CY = $CY;
-    const SCREEN_R = $SCREEN_R;
-
-    const RING_WIDTH = $RING_WIDTH;
-    const RING_BATT_R = $RING_BATT_R;
-    const RING_STEPS_R = $RING_STEPS_R;
-
-    const ARC_START = $ARC_START;
-    const ARC_END = $ARC_END;
-    const ARC_SPAN = $ARC_SPAN;
-    const RING_CLIP_Y = $RING_CLIP_Y;
-    const RING_CLIP_H = $RING_CLIP_H;
-
-    const Y_TIME = $Y_TIME;
-    const HUGE_FONT_SIZE = $HUGE_FONT_H;
-    const TIME_TRACKING = -14;
-
-    const Y_HR = $Y_HR;
-    const HR_LEFT = $HR_LEFT;
-    const HR_TEXT_X = $HR_TEXT_X;
-    const HEART_LOBE_R = $HEART_LOBE_R;
-    const HEART_LOBE_L_X = $HEART_LOBE_L_X;
-    const HEART_LOBE_R_X = $HEART_LOBE_R_X;
-    const HEART_LOBE_Y = $HEART_LOBE_Y;
-
-    const HEART_POLY = $HEART_POLY_MC;
-
-    const Y_WEATHER = $Y_WEATHER;
-
-    const TOUCH_HR_W = $TOUCH_HR_W;
-    const TOUCH_HR_H = $TOUCH_HR_H;
-    const TOUCH_HR_X1 = $TOUCH_HR_X1;
-    const TOUCH_HR_X2 = $TOUCH_HR_X2;
-    const TOUCH_HR_Y1 = $TOUCH_HR_Y1;
-    const TOUCH_HR_Y2 = $TOUCH_HR_Y2;
-
-    const TOUCH_TEMP_W = $TOUCH_TEMP_W;
-    const TOUCH_TEMP_H = $TOUCH_TEMP_H;
-    const TOUCH_TEMP_X1 = $TOUCH_TEMP_X1;
-    const TOUCH_TEMP_X2 = $TOUCH_TEMP_X2;
-    const TOUCH_TEMP_Y1 = $TOUCH_TEMP_Y1;
-    const TOUCH_TEMP_Y2 = $TOUCH_TEMP_Y2;
-
-    const PEN_WIDTH_DEBUG = 1;
+awk -v W="$WIDTH" -v H="$HEIGHT" '
+function vis_offset(dy, r,    s, pi) {
+    pi = 3.141592653589793
+    s = dy / r
+    return int((atan2(s, sqrt(1 - s * s)) * 180 / pi) + 0.5)
 }
-EOM
+BEGIN {
+    cx = int(W / 2)
+    cy = int(H / 2)
+    screen_r = int(W / 2) - 1
+
+    # --- Ring Configuration (Bottom arcs only) ---
+    ring_batt_r = 120
+    ring_width = 12
+    inner_ring_gap = 2
+    ring_steps_r = ring_batt_r - ring_width - inner_ring_gap
+
+    arc_start = 200
+    arc_end = 340
+    ring_clip_y = 190
+    ring_clip_h = H - ring_clip_y
+
+    clip_dy = ring_clip_y - cy
+    batt_off = vis_offset(clip_dy, ring_batt_r)
+    arc_batt_vis_start = 180 + batt_off
+    arc_batt_vis_span = 180 - (2 * batt_off)
+
+    steps_off = vis_offset(clip_dy, ring_steps_r)
+    arc_steps_vis_start = 180 + steps_off
+    arc_steps_vis_span = 180 - (2 * steps_off)
+
+    # --- Huge Vector Font Positioning ---
+    huge_font_h = 180
+    time_tracking = -14
+    time_v_offset = 10
+    y_time = int(cy - (huge_font_h / 2) - time_v_offset)
+
+    # --- HR & Weather Vertical Positioning ---
+    y_hr = y_time - 22
+    y_weather = y_time + huge_font_h - 25
+
+    # --- Heart Icon & HR Horizontal Layout ---
+    heart_lobe_r = 7
+    heart_lobe_offset = 6
+    heart_lobe_y_offset = -2
+    heart_poly_h_offset = 13
+    heart_poly_tip_v = 14
+    heart_poly_top_v_offset = 2
+    heart_v_anchor = 15
+
+    hr_icon_w = 2 * (heart_lobe_offset + heart_lobe_r)
+    hr_gap = 8
+    hr_text_est_w = 40
+    hr_total_w = hr_icon_w + hr_gap + hr_text_est_w
+    hr_start_x = int(cx - (hr_total_w / 2))
+    hr_x = int(hr_start_x + (hr_icon_w / 2))
+    hr_text_x = hr_start_x + hr_icon_w + hr_gap
+
+    heart_lobe_l_x = hr_x - heart_lobe_offset
+    heart_lobe_r_x = hr_x + heart_lobe_offset
+    heart_lobe_y = y_hr + heart_v_anchor + heart_lobe_y_offset
+    hr_left = heart_lobe_l_x - heart_lobe_r
+
+    p1_x = hr_x - heart_poly_h_offset
+    p2_x = hr_x + heart_poly_h_offset
+    poly_top_y = heart_lobe_y + heart_poly_top_v_offset
+    p3_y = y_hr + heart_v_anchor + heart_poly_tip_v
+
+    # --- Touch Targets (Generous press-and-hold hitboxes) ---
+    touch_hr_w = 100
+    touch_hr_h = 44
+    touch_hr_x1 = int(cx - (touch_hr_w / 2))
+    touch_hr_x2 = int(cx + (touch_hr_w / 2))
+    touch_hr_y1 = 0
+    touch_hr_y2 = touch_hr_y1 + touch_hr_h
+
+    touch_temp_w = 90
+    touch_temp_h = 44
+    touch_temp_v_pad = 7
+    touch_temp_x1 = int(cx - (touch_temp_w / 2))
+    touch_temp_x2 = int(cx + (touch_temp_w / 2))
+    touch_temp_y1 = y_weather - touch_temp_v_pad
+    touch_temp_y2 = touch_temp_y1 + touch_temp_h
+
+    printf "module LayoutGenerated {\n"
+    printf "    const WIDTH = %d;\n", W
+    printf "    const HEIGHT = %d;\n", H
+    printf "    const CX = %d;\n", cx
+    printf "    const CY = %d;\n", cy
+    printf "    const SCREEN_R = %d;\n\n", screen_r
+
+    printf "    const RING_WIDTH = %d;\n", ring_width
+    printf "    const RING_BATT_R = %d;\n", ring_batt_r
+    printf "    const RING_STEPS_R = %d;\n\n", ring_steps_r
+
+    printf "    const ARC_START = %d;\n", arc_start
+    printf "    const ARC_END = %d;\n", arc_end
+    printf "    const ARC_BATT_VIS_START = %d;\n", arc_batt_vis_start
+    printf "    const ARC_BATT_VIS_SPAN = %d;\n", arc_batt_vis_span
+    printf "    const ARC_STEPS_VIS_START = %d;\n", arc_steps_vis_start
+    printf "    const ARC_STEPS_VIS_SPAN = %d;\n", arc_steps_vis_span
+    printf "    const RING_CLIP_Y = %d;\n", ring_clip_y
+    printf "    const RING_CLIP_H = %d;\n\n", ring_clip_h
+
+    printf "    const Y_TIME = %d;\n", y_time
+    printf "    const HUGE_FONT_SIZE = %d;\n", huge_font_h
+    printf "    const TIME_TRACKING = %d;\n\n", time_tracking
+
+    printf "    const Y_HR = %d;\n", y_hr
+    printf "    const HR_LEFT = %d;\n", hr_left
+    printf "    const HR_TEXT_X = %d;\n", hr_text_x
+    printf "    const HEART_LOBE_R = %d;\n", heart_lobe_r
+    printf "    const HEART_LOBE_L_X = %d;\n", heart_lobe_l_x
+    printf "    const HEART_LOBE_R_X = %d;\n", heart_lobe_r_x
+    printf "    const HEART_LOBE_Y = %d;\n\n", heart_lobe_y
+
+    printf "    const HEART_POLY = [[%d, %d], [%d, %d], [%d, %d]];\n\n", p1_x, poly_top_y, p2_x, poly_top_y, hr_x, p3_y
+
+    printf "    const Y_WEATHER = %d;\n\n", y_weather
+
+    printf "    const TOUCH_HR_W = %d;\n", touch_hr_w
+    printf "    const TOUCH_HR_H = %d;\n", touch_hr_h
+    printf "    const TOUCH_HR_X1 = %d;\n", touch_hr_x1
+    printf "    const TOUCH_HR_X2 = %d;\n", touch_hr_x2
+    printf "    const TOUCH_HR_Y1 = %d;\n", touch_hr_y1
+    printf "    const TOUCH_HR_Y2 = %d;\n\n", touch_hr_y2
+
+    printf "    const TOUCH_TEMP_W = %d;\n", touch_temp_w
+    printf "    const TOUCH_TEMP_H = %d;\n", touch_temp_h
+    printf "    const TOUCH_TEMP_X1 = %d;\n", touch_temp_x1
+    printf "    const TOUCH_TEMP_X2 = %d;\n", touch_temp_x2
+    printf "    const TOUCH_TEMP_Y1 = %d;\n", touch_temp_y1
+    printf "    const TOUCH_TEMP_Y2 = %d;\n\n", touch_temp_y2
+
+    printf "    const PEN_WIDTH_DEBUG = 1;\n"
+    printf "}\n"
+}' > "$MC_OUT"

@@ -1,11 +1,11 @@
 //
-// FaceComplications.mc
+// faceComplications.mc
 // Encapsulates Toybox Complications management and data state
 //
 
+import Toybox.ActivityMonitor;
 import Toybox.Complications;
 import Toybox.Lang;
-import Toybox.ActivityMonitor;
 import Toybox.WatchUi;
 
 class FaceComplications {
@@ -20,11 +20,11 @@ class FaceComplications {
     public var needsBackgroundRedraw as Boolean = true;
 
     // Complication IDs
-    public var idSteps as Complications.Id? = null;
-    public var idBattery as Complications.Id? = null;
-    public var idHR as Complications.Id? = null;
-    public var idWeatherTemp as Complications.Id? = null;
-    private var _complicationIds as Array<Complications.Id?> = [] as Array<Complications.Id?>;
+    public var idSteps as Complications.Id;
+    public var idBattery as Complications.Id;
+    public var idHR as Complications.Id;
+    public var idWeatherTemp as Complications.Id;
+    private var _complicationIds as Array<Complications.Id>;
 
     function initialize() {
         Complications.registerComplicationChangeCallback(self.method(:onComplicationChanged));
@@ -44,40 +44,67 @@ class FaceComplications {
     }
 
     //
-    // Handle Complication Data Updates
+    // Safely retrieve a complication without throwing on unavailable providers
     //
-    function onComplicationChanged(id as Complications.Id) as Void {
-        var complication = Complications.getComplication(id) as $.Toybox.Complications.Complication?;
-        if (complication == null || complication.value == null) { return; }
-
-        updateComplicationValue(id, complication.value as $.Toybox.Lang.Object);
-        $.Toybox.WatchUi.requestUpdate();
+    private function safeGetComplication(id as Complications.Id) as Complications.Complication? {
+        try {
+            return Complications.getComplication(id);
+        } catch (e) {
+            return null;
+        }
     }
 
     //
-    // Update internal state from complication values
+    // Handle Complication Data Updates
     //
-    public function updateComplicationValue(id as Complications.Id, val as $.Toybox.Lang.Object) as Void {
+    function onComplicationChanged(id as Complications.Id) as Void {
+        var complication = safeGetComplication(id);
+        if (complication == null) { return; }
+
+        if (updateComplicationValue(id, complication.value)) {
+            WatchUi.requestUpdate();
+        }
+    }
+
+    //
+    // Update internal state from complication values; returns true if displayed state changed
+    //
+    public function updateComplicationValue(id as Complications.Id, val as Object?) as Boolean {
+        var numVal = (val instanceof Number || val instanceof Float || val instanceof Long || val instanceof Double)
+            ? (val as Numeric)
+            : null;
+
         if (id.equals(idSteps)) {
-            var info = $.Toybox.ActivityMonitor.getInfo();
+            var info = ActivityMonitor.getInfo();
             var goal = (info != null) ? info.stepGoal : null;
-            var newRatio = $.FaceLogic.getStepRatio(val as $.Toybox.Lang.Numeric, goal);
+            var steps = FaceLogic.normalizeComplicationSteps(numVal);
+            var newRatio = FaceLogic.getStepRatio(steps, goal);
             if (newRatio != stepRatio) {
                 stepRatio = newRatio;
                 needsBackgroundRedraw = true;
+                return true;
             }
         } else if (id.equals(idBattery)) {
-            var newRatio = $.FaceLogic.getStepRatio(val as $.Toybox.Lang.Numeric, $.FaceLogic.PERCENT_MAX);
+            var newRatio = FaceLogic.getBatteryRatio(numVal);
             if (newRatio != batteryRatio) {
                 batteryRatio = newRatio;
                 needsBackgroundRedraw = true;
+                return true;
             }
         } else if (id.equals(idHR)) {
-            var hr = val as $.Toybox.Lang.Number;
-            hrStr = $.FaceLogic.getHeartRateString(hr == -1 ? null : hr);
+            var newHrStr = FaceLogic.getHeartRateString((numVal != null) ? numVal.toNumber() : null);
+            if (!newHrStr.equals(hrStr)) {
+                hrStr = newHrStr;
+                return true;
+            }
         } else if (id.equals(idWeatherTemp)) {
-            tempStr = $.FaceLogic.getTempString(val as $.Toybox.Lang.Numeric);
+            var newTempStr = FaceLogic.getTempString(numVal);
+            if (!newTempStr.equals(tempStr)) {
+                tempStr = newTempStr;
+                return true;
+            }
         }
+        return false;
     }
 
     //
@@ -86,11 +113,9 @@ class FaceComplications {
     public function refreshFromComplications() as Void {
         for (var i = 0; i < _complicationIds.size(); i++) {
             var id = _complicationIds[i];
-            if (id != null) {
-                var complication = Complications.getComplication(id) as $.Toybox.Complications.Complication?;
-                if (complication != null && complication.value != null) {
-                    updateComplicationValue(id, complication.value as $.Toybox.Lang.Object);
-                }
+            var complication = safeGetComplication(id);
+            if (complication != null) {
+                updateComplicationValue(id, complication.value);
             }
         }
     }

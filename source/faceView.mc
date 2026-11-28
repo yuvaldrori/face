@@ -1,5 +1,5 @@
 //
-// FaceView.mc
+// faceView.mc
 // Specialized Watch Face View for Fenix 8 Solar 47mm (MIP)
 //
 
@@ -8,23 +8,19 @@ import Toybox.Lang;
 import Toybox.System;
 import Toybox.WatchUi;
 
-class FaceView extends $.Toybox.WatchUi.WatchFace {
+class FaceView extends WatchUi.WatchFace {
 
-    public var hour as $.Toybox.Lang.Number = 0;
-    public var min as $.Toybox.Lang.Number = 0;
-
-    public var lastTimeStr as $.Toybox.Lang.String = "";
-    public var timeWidths as $.Toybox.Lang.Array<$.Toybox.Lang.Number> = [0, 0, 0, 0] as $.Toybox.Lang.Array<$.Toybox.Lang.Number>;
-    public var timeCharX as $.Toybox.Lang.Array<$.Toybox.Lang.Number> = [0, 0, 0, 0] as $.Toybox.Lang.Array<$.Toybox.Lang.Number>;
-    public var timeCharStrings as $.Toybox.Lang.Array<$.Toybox.Lang.String> = ["", "", "", ""] as $.Toybox.Lang.Array<$.Toybox.Lang.String>;
+    public var lastTimeStr as String = "";
+    public var timeWidths as Array<Number> = [0, 0, 0, 0] as Array<Number>;
+    public var timeCharX as Array<Number> = [0, 0, 0, 0] as Array<Number>;
+    public var timeCharStrings as Array<String> = ["", "", "", ""] as Array<String>;
 
     // Data Controller
     public var data as FaceComplications;
 
     // Static Background Buffer (Track arcs and heart icon)
-    public var staticBuffer as $.Toybox.Graphics.BufferedBitmapReference? = null;
-    private var _hugeFont as $.Toybox.Graphics.VectorFont? = null;
-    private var _hugeFontHeight as $.Toybox.Lang.Number = 0;
+    public var staticBuffer as Graphics.BufferedBitmapReference? = null;
+    private var _timeFont as Graphics.FontDefinition or Graphics.VectorFont = Graphics.FONT_NUMBER_THAI_HOT;
 
     function initialize() {
         WatchFace.initialize();
@@ -34,183 +30,203 @@ class FaceView extends $.Toybox.WatchUi.WatchFace {
     //
     // Set up UI component dimensions and initial data
     //
-    function onLayout(dc as $.Toybox.Graphics.Dc) as Void {
-        _hugeFont = $.Toybox.Graphics.getVectorFont({
-            :face => "RobotoCondensedBold",
-            :size => $.LayoutGenerated.HUGE_FONT_SIZE
-        });
-
-        var font = _hugeFont != null ? _hugeFont : $.Toybox.Graphics.FONT_NUMBER_THAI_HOT;
-        _hugeFontHeight = dc.getFontHeight(font);
+    function onLayout(dc as Graphics.Dc) as Void {
+        try {
+            var vectorFont = Graphics.getVectorFont({
+                :face => "RobotoCondensedBold",
+                :size => LayoutGenerated.HUGE_FONT_SIZE
+            });
+            if (vectorFont != null) {
+                _timeFont = vectorFont;
+            }
+        } catch (e) {}
 
         initializeStaticBuffer();
+        logMemoryStats();
     }
 
+    (:debug)
+    private function logMemoryStats() as Void {
+        var stats = System.getSystemStats();
+        System.println("Heap: " + stats.usedMemory + " / " + stats.totalMemory + " bytes");
+    }
+
+    (:release)
+    private function logMemoryStats() as Void {}
+
     //
-    // Initialize the off-screen buffer for static elements
+    // Acquire or initialize the off-screen buffer for static elements
     //
-    public function initializeStaticBuffer() as Void {
-        if (staticBuffer != null && staticBuffer.get() != null) { return; }
-        staticBuffer = $.Toybox.Graphics.createBufferedBitmap({
-            :width => $.LayoutGenerated.WIDTH,
-            :height => $.LayoutGenerated.HEIGHT,
-            :palette => FaceLogic.getRequiredPalette()
-        });
-        data.needsBackgroundRedraw = true;
+    public function initializeStaticBuffer() as Graphics.BufferedBitmap? {
+        try {
+            var existing = (staticBuffer != null) ? staticBuffer.get() : null;
+            if (existing instanceof Graphics.BufferedBitmap) {
+                return existing;
+            }
+
+            staticBuffer = Graphics.createBufferedBitmap({
+                :width => LayoutGenerated.WIDTH,
+                :height => LayoutGenerated.HEIGHT,
+                :palette => FaceLogic.getRequiredPalette()
+            });
+            data.needsBackgroundRedraw = true;
+
+            var created = (staticBuffer != null) ? staticBuffer.get() : null;
+            return (created instanceof Graphics.BufferedBitmap) ? created : null;
+        } catch (e) {
+            staticBuffer = null;
+            data.needsBackgroundRedraw = true;
+            return null;
+        }
     }
 
     //
     // Main Rendering Loop
     //
-    function onUpdate(dc as $.Toybox.Graphics.Dc) as Void {
-        if (staticBuffer == null || staticBuffer.get() == null) {
-            initializeStaticBuffer();
-        }
+    function onUpdate(dc as Graphics.Dc) as Void {
         dc.setAntiAlias(false);
         dc.clearClip();
 
-        var clockTime = $.Toybox.System.getClockTime();
-        hour = clockTime.hour;
-        min = clockTime.min;
-
-        if (data.needsBackgroundRedraw) {
-            updateStaticBuffer();
-            data.needsBackgroundRedraw = false;
-        }
-
-        var bufferRef = staticBuffer;
-        var buffer = (bufferRef != null) ? bufferRef.get() : null;
-        if (buffer instanceof $.Toybox.Graphics.BufferedBitmap) {
+        var buffer = initializeStaticBuffer();
+        if (buffer != null) {
+            if (data.needsBackgroundRedraw || !buffer.isCached()) {
+                renderStatic(buffer.getDc());
+                data.needsBackgroundRedraw = false;
+            }
             dc.drawBitmap(0, 0, buffer);
         } else {
             renderStatic(dc);
         }
 
-        renderDynamicUI(dc);
+        var clockTime = System.getClockTime();
+        renderDynamicUI(dc, clockTime.hour, clockTime.min);
         drawDebugOverlay(dc);
     }
 
-    private function updateStaticBuffer() as Void {
-        var bufferRef = staticBuffer;
-        if (bufferRef == null) { return; }
-        var buffer = bufferRef.get();
-        if (!(buffer instanceof $.Toybox.Graphics.BufferedBitmap)) { return; }
-        renderStatic(buffer.getDc());
-    }
-
-    public function renderStatic(dc as $.Toybox.Graphics.Dc) as Void {
+    public function renderStatic(dc as Graphics.Dc) as Void {
         // Use fillRectangle for a more robust clear on MIP drivers
-        dc.setColor($.FaceLogic.COLOR_BLACK, $.FaceLogic.COLOR_BLACK);
-        dc.fillRectangle(0, 0, $.LayoutGenerated.WIDTH, $.LayoutGenerated.HEIGHT);
+        dc.setColor(FaceLogic.COLOR_BLACK, FaceLogic.COLOR_BLACK);
+        dc.fillRectangle(0, 0, LayoutGenerated.WIDTH, LayoutGenerated.HEIGHT);
 
         renderAllRings(dc);
-        $.FaceRenderer.drawHeartIcon(dc, $.FaceLogic.COLOR_RED);
+        FaceRenderer.drawHeartIcon(dc, FaceLogic.COLOR_RED);
     }
 
-    private function renderAllRings(dc as $.Toybox.Graphics.Dc) as Void {
+    private function renderAllRings(dc as Graphics.Dc) as Void {
         // Apply horizontal clip to straighten the top edges of the rings
-        dc.setClip(0, $.LayoutGenerated.RING_CLIP_Y, $.LayoutGenerated.WIDTH, $.LayoutGenerated.RING_CLIP_H);
+        dc.setClip(0, LayoutGenerated.RING_CLIP_Y, LayoutGenerated.WIDTH, LayoutGenerated.RING_CLIP_H);
 
         // 1. Battery Ring (Outer)
-        $.FaceRenderer.drawRingArc(dc, $.LayoutGenerated.RING_BATT_R, data.batteryRatio, $.FaceLogic.getBatteryColor(data.batteryRatio));
+        FaceRenderer.drawRingArc(
+            dc,
+            LayoutGenerated.RING_BATT_R,
+            data.batteryRatio,
+            FaceLogic.getBatteryColor(data.batteryRatio),
+            LayoutGenerated.ARC_BATT_VIS_START,
+            LayoutGenerated.ARC_BATT_VIS_SPAN
+        );
 
         // 2. Steps Ring (Inner)
-        $.FaceRenderer.drawRingArc(dc, $.LayoutGenerated.RING_STEPS_R, data.stepRatio, $.FaceLogic.COLOR_CYAN);
+        FaceRenderer.drawRingArc(
+            dc,
+            LayoutGenerated.RING_STEPS_R,
+            data.stepRatio,
+            FaceLogic.COLOR_CYAN,
+            LayoutGenerated.ARC_STEPS_VIS_START,
+            LayoutGenerated.ARC_STEPS_VIS_SPAN
+        );
 
         dc.clearClip();
     }
 
-    private function updateTimeMetrics(dc as $.Toybox.Graphics.Dc, timeStr as $.Toybox.Lang.String, font as $.Toybox.Graphics.FontDefinition or $.Toybox.Graphics.VectorFont) as Void {
+    private function updateTimeMetrics(dc as Graphics.Dc, timeStr as String) as Void {
         lastTimeStr = timeStr;
         var chars = timeStr.toCharArray();
+        var len = chars.size();
         var totalW = 0;
-        for (var i = 0; i < 4; i++) {
+        for (var i = 0; i < len; i++) {
             var charStr = chars[i].toString();
             timeCharStrings[i] = charStr;
-            var w = dc.getTextWidthInPixels(charStr, font) as $.Toybox.Lang.Number;
+            var w = dc.getTextWidthInPixels(charStr, _timeFont);
             timeWidths[i] = w;
             totalW += w;
-            if (i < 3) { totalW += $.LayoutGenerated.TIME_TRACKING; }
+            if (i < len - 1) { totalW += LayoutGenerated.TIME_TRACKING; }
         }
-        var curX = ($.LayoutGenerated.CX - (totalW / 2)) as $.Toybox.Lang.Number;
-        for (var i = 0; i < 4; i++) {
+        var curX = LayoutGenerated.CX - (totalW / 2);
+        for (var i = 0; i < len; i++) {
             timeCharX[i] = curX;
-            curX += timeWidths[i] + $.LayoutGenerated.TIME_TRACKING;
+            curX += timeWidths[i] + LayoutGenerated.TIME_TRACKING;
         }
     }
 
-    public function renderDynamicUI(dc as $.Toybox.Graphics.Dc) as Void {
+    public function renderDynamicUI(dc as Graphics.Dc, hour as Number, min as Number) as Void {
         dc.setAntiAlias(true);
 
-        var font = _hugeFont != null ? _hugeFont : $.Toybox.Graphics.FONT_NUMBER_THAI_HOT;
-        var timeStr = $.FaceLogic.getTimeString(hour, min);
-
-        // Ensure metrics are up to date if time changed
+        var timeStr = FaceLogic.getTimeString(hour, min);
         if (!timeStr.equals(lastTimeStr)) {
-            updateTimeMetrics(dc, timeStr, font);
+            updateTimeMetrics(dc, timeStr);
         }
 
-        $.FaceRenderer.drawCachedTightText(dc, font, timeCharStrings, timeCharX, timeWidths, _hugeFontHeight);
-
-        dc.setColor($.FaceLogic.COLOR_WHITE, $.Toybox.Graphics.COLOR_TRANSPARENT);
-        dc.drawText($.LayoutGenerated.HR_TEXT_X, $.LayoutGenerated.Y_HR, $.Toybox.Graphics.FONT_SMALL, data.hrStr, $.Toybox.Graphics.TEXT_JUSTIFY_LEFT);
-
-        // Temperature Centered
-        dc.drawText($.LayoutGenerated.CX, $.LayoutGenerated.Y_WEATHER, $.Toybox.Graphics.FONT_SMALL, data.tempStr, $.Toybox.Graphics.TEXT_JUSTIFY_CENTER);
-
+        FaceRenderer.drawCachedTightText(dc, _timeFont, timeCharStrings, timeCharX);
         dc.setAntiAlias(false);
+
+        dc.setColor(FaceLogic.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(LayoutGenerated.HR_TEXT_X, LayoutGenerated.Y_HR, Graphics.FONT_SMALL, data.hrStr, Graphics.TEXT_JUSTIFY_LEFT);
+        dc.drawText(LayoutGenerated.CX, LayoutGenerated.Y_WEATHER, Graphics.FONT_SMALL, data.tempStr, Graphics.TEXT_JUSTIFY_CENTER);
     }
 
     (:debug_off)
-    private function drawDebugOverlay(dc as $.Toybox.Graphics.Dc) as Void {}
+    private function drawDebugOverlay(dc as Graphics.Dc) as Void {}
 
     (:debug_on)
-    private function drawDebugOverlay(dc as $.Toybox.Graphics.Dc) as Void {
+    private function drawDebugOverlay(dc as Graphics.Dc) as Void {
         dc.setAntiAlias(false);
-        dc.setPenWidth($.LayoutGenerated.PEN_WIDTH_DEBUG);
+        dc.setPenWidth(LayoutGenerated.PEN_WIDTH_DEBUG);
 
-        var cx = $.LayoutGenerated.CX;
-        var cy = $.LayoutGenerated.CY;
-        var bg = $.FaceLogic.COLOR_BLACK;
-        var smallFont = $.Toybox.Graphics.FONT_SMALL;
+        var cx = LayoutGenerated.CX;
+        var cy = LayoutGenerated.CY;
+        var bg = FaceLogic.COLOR_BLACK;
+        var smallFont = Graphics.FONT_SMALL;
         var smallFontH = dc.getFontHeight(smallFont);
 
         // 1. Grid & Screen Edge
-        dc.setColor($.FaceLogic.COLOR_RED, bg);
-        dc.drawLine(cx, 0, cx, $.LayoutGenerated.HEIGHT);
-        dc.drawLine(0, cy, $.LayoutGenerated.WIDTH, cy);
-        dc.drawCircle(cx, cy, $.LayoutGenerated.SCREEN_R);
+        dc.setColor(FaceLogic.COLOR_RED, bg);
+        dc.drawLine(cx, 0, cx, LayoutGenerated.HEIGHT);
+        dc.drawLine(0, cy, LayoutGenerated.WIDTH, cy);
+        dc.drawCircle(cx, cy, LayoutGenerated.SCREEN_R);
 
         // 2. Ring Guides (Centers)
-        dc.setColor($.FaceLogic.COLOR_DK_GRAY, bg);
-        dc.drawCircle(cx, cy, $.LayoutGenerated.RING_BATT_R);
-        dc.drawCircle(cx, cy, $.LayoutGenerated.RING_STEPS_R);
+        dc.setColor(FaceLogic.COLOR_DK_GRAY, bg);
+        dc.drawCircle(cx, cy, LayoutGenerated.RING_BATT_R);
+        dc.drawCircle(cx, cy, LayoutGenerated.RING_STEPS_R);
 
         // 3. Data Boundaries (Green)
-        dc.setColor($.FaceLogic.COLOR_GREEN, bg);
+        dc.setColor(FaceLogic.COLOR_GREEN, bg);
+
+        // Huge Time Digits (using same cached metrics as renderDynamicUI)
+        var hugeFontH = dc.getFontHeight(_timeFont);
+        for (var i = 0; i < timeCharX.size(); i++) {
+            dc.drawRectangle(timeCharX[i], LayoutGenerated.Y_TIME, timeWidths[i], hugeFontH);
+        }
 
         // HR Group
         var hrTextW = dc.getTextWidthInPixels(data.hrStr, smallFont);
-        var hrWidth = ($.LayoutGenerated.HR_TEXT_X + hrTextW) - $.LayoutGenerated.HR_LEFT;
-        dc.drawRectangle($.LayoutGenerated.HR_LEFT, $.LayoutGenerated.Y_HR, hrWidth, smallFontH);
+        var hrWidth = (LayoutGenerated.HR_TEXT_X + hrTextW) - LayoutGenerated.HR_LEFT;
+        dc.drawRectangle(LayoutGenerated.HR_LEFT, LayoutGenerated.Y_HR, hrWidth, smallFontH);
 
         // Temperature Group
         var tempTextW = dc.getTextWidthInPixels(data.tempStr, smallFont);
         var tempStartX = cx - (tempTextW / 2);
-        dc.drawRectangle(tempStartX, $.LayoutGenerated.Y_WEATHER, tempTextW, smallFontH);
+        dc.drawRectangle(tempStartX, LayoutGenerated.Y_WEATHER, tempTextW, smallFontH);
 
         // 4. Touch Targets (Cyan/Blue)
-        dc.setColor($.FaceLogic.COLOR_CYAN, bg);
-
-        // HR Touch Target
-        dc.drawRectangle($.LayoutGenerated.TOUCH_HR_X1, $.LayoutGenerated.TOUCH_HR_Y1, $.LayoutGenerated.TOUCH_HR_W, $.LayoutGenerated.TOUCH_HR_H);
-
-        // Temp Touch Target
-        dc.drawRectangle($.LayoutGenerated.TOUCH_TEMP_X1, $.LayoutGenerated.TOUCH_TEMP_Y1, $.LayoutGenerated.TOUCH_TEMP_W, $.LayoutGenerated.TOUCH_TEMP_H);
+        dc.setColor(FaceLogic.COLOR_CYAN, bg);
+        dc.drawRectangle(LayoutGenerated.TOUCH_HR_X1, LayoutGenerated.TOUCH_HR_Y1, LayoutGenerated.TOUCH_HR_W, LayoutGenerated.TOUCH_HR_H);
+        dc.drawRectangle(LayoutGenerated.TOUCH_TEMP_X1, LayoutGenerated.TOUCH_TEMP_Y1, LayoutGenerated.TOUCH_TEMP_W, LayoutGenerated.TOUCH_TEMP_H);
     }
 
     function onExitSleep() as Void {
-        data.refreshFromComplications(); // Query latest values immediately on wake
-        $.Toybox.WatchUi.requestUpdate();
+        data.refreshFromComplications();
+        WatchUi.requestUpdate();
     }
 }

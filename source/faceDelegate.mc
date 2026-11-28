@@ -3,10 +3,11 @@
 // Input delegate for handling touch complications on Fenix 8
 //
 
-import Toybox.WatchUi;
 import Toybox.Complications;
+import Toybox.Lang;
+import Toybox.WatchUi;
 
-class FaceDelegate extends $.Toybox.WatchUi.WatchFaceDelegate {
+class FaceDelegate extends WatchUi.WatchFaceDelegate {
 
     private var _view as FaceView;
 
@@ -16,33 +17,37 @@ class FaceDelegate extends $.Toybox.WatchUi.WatchFaceDelegate {
     }
 
     //
-    // Handle tap events to launch complication widgets
+    // Resolve which complication (if any) lies at the given screen coordinates
     //
-    function onPress(evt as $.Toybox.WatchUi.ClickEvent) as $.Toybox.Lang.Boolean {
+    public function getComplicationAt(x as Number, y as Number) as Complications.Id? {
+        if (y >= LayoutGenerated.TOUCH_HR_Y1 && y <= LayoutGenerated.TOUCH_HR_Y2 &&
+            x >= LayoutGenerated.TOUCH_HR_X1 && x <= LayoutGenerated.TOUCH_HR_X2) {
+            return _view.data.idHR;
+        }
+
+        if (y >= LayoutGenerated.TOUCH_TEMP_Y1 && y <= LayoutGenerated.TOUCH_TEMP_Y2 &&
+            x >= LayoutGenerated.TOUCH_TEMP_X1 && x <= LayoutGenerated.TOUCH_TEMP_X2) {
+            return _view.data.idWeatherTemp;
+        }
+
+        return null;
+    }
+
+    //
+    // Handle press-and-hold events to launch complication widgets
+    //
+    function onPress(evt as WatchUi.ClickEvent) as Boolean {
         var coords = evt.getCoordinates();
-        var x = coords[0];
-        var y = coords[1];
-
-        // 1. Heart Rate Area Check
-        if (y >= $.LayoutGenerated.TOUCH_HR_Y1 && y <= $.LayoutGenerated.TOUCH_HR_Y2 &&
-            x >= $.LayoutGenerated.TOUCH_HR_X1 && x <= $.LayoutGenerated.TOUCH_HR_X2) {
-            var id = _view.data.idHR;
-            if (id != null) {
-                Complications.exitTo(id as Complications.Id);
-                return true;
-            }
+        var id = getComplicationAt(coords[0], coords[1]);
+        if (id == null) {
+            return false;
         }
 
-        // 2. Temperature Area Check
-        if (y >= $.LayoutGenerated.TOUCH_TEMP_Y1 && y <= $.LayoutGenerated.TOUCH_TEMP_Y2 &&
-            x >= $.LayoutGenerated.TOUCH_TEMP_X1 && x <= $.LayoutGenerated.TOUCH_TEMP_X2) {
-            var id = _view.data.idWeatherTemp;
-            if (id != null) {
-                Complications.exitTo(id as Complications.Id);
-                return true;
-            }
+        try {
+            Complications.exitTo(id);
+            return true;
+        } catch (e) {
+            return false;
         }
-
-        return false;
     }
 }

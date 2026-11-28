@@ -1,81 +1,104 @@
 //
-// FaceLogic.mc
+// faceLogic.mc
 // Stateless business logic and formatting helpers
 //
 
-import Toybox.Lang;
 import Toybox.Graphics;
+import Toybox.Lang;
+import Toybox.Math;
 
 module FaceLogic {
 
     // Hardware-verified Palette Constants (Saturated for MIP)
-    const COLOR_BLACK = $.Toybox.Graphics.COLOR_BLACK as $.Toybox.Graphics.ColorValue;
-    const COLOR_DK_GRAY = $.Toybox.Graphics.COLOR_DK_GRAY as $.Toybox.Graphics.ColorValue;
-    const COLOR_LT_GRAY = $.Toybox.Graphics.COLOR_LT_GRAY as $.Toybox.Graphics.ColorValue;
-    const COLOR_WHITE = $.Toybox.Graphics.COLOR_WHITE as $.Toybox.Graphics.ColorValue;
-    const COLOR_YELLOW = 0xFFAA00 as $.Toybox.Graphics.ColorValue; // Amber/Gold
-    const COLOR_RED = 0xAA0000 as $.Toybox.Graphics.ColorValue;    // Primary Red
-    const COLOR_GREEN = 0x00AA00 as $.Toybox.Graphics.ColorValue;  // Primary Green
-    const COLOR_CYAN = 0x00AAFF as $.Toybox.Graphics.ColorValue;   // Vivid Blue/Teal
+    const COLOR_BLACK = Graphics.COLOR_BLACK as Graphics.ColorValue;
+    const COLOR_DK_GRAY = Graphics.COLOR_DK_GRAY as Graphics.ColorValue;
+    const COLOR_WHITE = Graphics.COLOR_WHITE as Graphics.ColorValue;
+    const COLOR_RED = 0xAA0000 as Graphics.ColorValue;    // Primary Red
+    const COLOR_GREEN = 0x00AA00 as Graphics.ColorValue;  // Primary Green
+    const COLOR_CYAN = 0x00AAFF as Graphics.ColorValue;   // Vivid Blue/Teal
 
     // Constants for business logic
     const PERCENT_MAX = 100.0;
+    const DEFAULT_STEP_GOAL = 10000.0;
+    const STEPS_FLOAT_SCALE = 1000.0;
     const BATT_THRESHOLD_LOW = 0.20;
 
     const STR_DASHES = "--";
     const STR_TEMP_DASHES = "--°";
 
     //
-    // Format temperature as a string
+    // Format Celsius temperature as a rounded string
     //
-    function getTempString(temp as $.Toybox.Lang.Numeric?) as $.Toybox.Lang.String {
-        return (temp != null ? temp.toNumber().toString() + "°" : STR_TEMP_DASHES);
+    function getTempString(temp as Numeric?) as String {
+        return (temp != null ? Math.round(temp.toFloat()).toNumber().toString() + "°" : STR_TEMP_DASHES);
     }
 
     //
-    // Get the required palette for the static background buffer
+    // Get the 2-bit (4-color) palette required for the static background buffer
     //
-    function getRequiredPalette() as $.Toybox.Lang.Array<$.Toybox.Graphics.ColorValue> {
+    function getRequiredPalette() as Array<Graphics.ColorValue> {
         return [
             COLOR_BLACK,
-            COLOR_DK_GRAY,
-            COLOR_LT_GRAY,
-            COLOR_WHITE,
-            COLOR_YELLOW,
             COLOR_RED,
             COLOR_GREEN,
             COLOR_CYAN
-        ] as $.Toybox.Lang.Array<$.Toybox.Graphics.ColorValue>;
+        ] as Array<Graphics.ColorValue>;
     }
 
     //
-    // Format hour and minute into a 4-digit string (e.g. 0905)
+    // Format hour and minute into a 4-digit 24-hour string (e.g. 0905)
     //
-    function getTimeString(hour as $.Toybox.Lang.Number, min as $.Toybox.Lang.Number) as $.Toybox.Lang.String {
+    function getTimeString(hour as Number, min as Number) as String {
         return hour.format("%02d") + min.format("%02d");
     }
 
     //
-    // Format heart rate as a string, handling null values
+    // Format heart rate as a string, treating null or non-positive sentinels as dashes
     //
-    function getHeartRateString(rate as $.Toybox.Lang.Number?) as $.Toybox.Lang.String {
-        return (rate != null ? rate.toString() : STR_DASHES);
+    function getHeartRateString(rate as Number?) as String {
+        return (rate != null && rate > 0) ? rate.toString() : STR_DASHES;
     }
 
     //
-    // Calculate clamped ratio [0.0, 1.0] against a target goal (defaults to 10000.0)
+    // Calculate clamped ratio [0.0, 1.0] against a target maximum
     //
-    function getStepRatio(steps as $.Toybox.Lang.Numeric?, goal as $.Toybox.Lang.Numeric?) as $.Toybox.Lang.Float {
-        if (steps == null) { return 0.0; }
-        var activeGoal = (goal != null && goal > 0) ? goal.toFloat() : 10000.0;
-        var ratio = steps.toFloat() / activeGoal;
+    function getClampedRatio(val as Numeric?, maxVal as Numeric?, defaultMax as Float) as Float {
+        if (val == null) { return 0.0; }
+        var activeMax = (maxVal != null && maxVal > 0) ? maxVal.toFloat() : defaultMax;
+        var ratio = val.toFloat() / activeMax;
         return (ratio > 1.0) ? 1.0 : ((ratio < 0.0) ? 0.0 : ratio);
+    }
+
+    //
+    // Normalize Garmin COMPLICATION_TYPE_STEPS values:
+    // Garmin returns a Number below 10,000 steps and switches to a Float in thousands
+    // (e.g. 10.0 for 10,000 steps) at >= 10,000 steps.
+    //
+    function normalizeComplicationSteps(steps as Numeric?) as Numeric? {
+        if (steps instanceof Float) {
+            return steps * STEPS_FLOAT_SCALE;
+        }
+        return steps;
+    }
+
+    //
+    // Calculate clamped step ratio [0.0, 1.0] against a target goal (defaults to 10000.0)
+    //
+    function getStepRatio(steps as Numeric?, goal as Numeric?) as Float {
+        return getClampedRatio(steps, goal, DEFAULT_STEP_GOAL);
+    }
+
+    //
+    // Calculate clamped battery ratio [0.0, 1.0] from percentage [0, 100]
+    //
+    function getBatteryRatio(percent as Numeric?) as Float {
+        return getClampedRatio(percent, PERCENT_MAX, PERCENT_MAX);
     }
 
     //
     // Get color for battery ring based on clamped ratio [0.0, 1.0]
     //
-    function getBatteryColor(ratio as $.Toybox.Lang.Float) as $.Toybox.Graphics.ColorValue {
+    function getBatteryColor(ratio as Float) as Graphics.ColorValue {
         return (ratio <= BATT_THRESHOLD_LOW) ? COLOR_RED : COLOR_GREEN;
     }
 

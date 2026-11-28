@@ -1,0 +1,62 @@
+name: Build Release Artifact
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-release:
+    name: Build Fenix 8 Solar 47mm Release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Generate layout constants
+        run: |
+          mkdir -p bin
+          chmod +x ./scripts/generate_layout.sh
+          ./scripts/generate_layout.sh 260 260
+
+      - name: Prepare developer key
+        env:
+          DEVELOPER_KEY_B64: ${{ secrets.DEVELOPER_KEY_B64 }}
+        run: |
+          if [ -z "$DEVELOPER_KEY_B64" ]; then
+            echo "::error::DEVELOPER_KEY_B64 secret is required but not set."
+            exit 1
+          fi
+          printf '%s' "$DEVELOPER_KEY_B64" | base64 --decode > ./developer_key
+          chmod 600 ./developer_key
+
+      - name: Build release PRG (fenix8solar47mm)
+        uses: blackshadev/garmin-connectiq-build-action@9.3.0
+        with:
+          projectJungle: ./monkey.jungle
+          developerKey: ./developer_key
+          outputPath: ./bin/face-release.prg
+          device: fenix8solar47mm
+          typeCheck: '3'
+          extraArgs: '-w -r -O 3p --no-gen-styles'
+
+      - name: Clean up developer key
+        if: always()
+        run: rm -f ./developer_key
+
+      - name: Upload release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: face-fenix8solar47mm-release
+          path: bin/face-release.prg
+          if-no-files-found: error
+          retention-days: 90

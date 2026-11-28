@@ -23,8 +23,8 @@ The display palette is limited. To prevent UI elements (like the Clock) from "bi
 
 ### Reactive Data Model & Smart Redraw
 The watch face utilizes the **Toybox.Complications** API for primary data streams (Steps, Battery, Heart Rate, Weather Temperature). 
-- **Gaze-Activated Refresh:** To maximize battery life, background rings (Battery, Steps) are pre-rendered into a static buffer. This buffer is updated when the user looks at the watch (`onExitSleep`) or when the minute changes.
-- **Immediate Data Sync:** Sensor updates received via `onComplicationChanged` update internal state and request updates directly. Active wake queries latest complication values on `onExitSleep`.
+- **Reactive Static Buffer Refresh:** To maximize battery life, background rings (Battery, Steps) and the heart icon are pre-rendered into a 2-bit (4-color) static buffer. This buffer is updated reactively via `needsBackgroundRedraw` when ring ratios change or the buffer is re-initialized.
+- **Immediate Data Sync:** Sensor updates received via `onComplicationChanged` update internal state and request updates only when displayed values change. Active wake queries latest complication values on `onExitSleep`.
 
 ### Huge Vector Typography & Caching
 To achieve a bold, screen-filling time display that exceeds standard font limits:
@@ -70,7 +70,7 @@ The project maintains a professional-grade **Alignment Overlay** to verify geome
     - **`testAlwaysOnStaticUI`**: Verifies that static arcs and heart icons render properly with active data.
     - **`testRingArcClamping`**: Formally verifies ratio clamping preventing arc overshoots on the hardware driver.
     - **`testStepRatio`**: Validates the math for the Step ring, including null handling and goal over-achievement.
-    - **`testPaletteCompleteness`**: Ensures all colors (including **Cyan**) are explicitly defined in the static buffer's 4-bit palette.
+    - **`testPaletteCompleteness`**: Ensures all colors (including **Cyan**) are explicitly defined in the static buffer's 2-bit (4-color) palette.
     - **`testTouchTargets`**: Validates pre-calculated bounding coordinates for touch hitboxes.
 - **Memory Profiling:**
     - **`make heap-check`**: Runs the debug PRG in the simulator. Aim to keep the watch face under **96KB** for maximum compatibility.
