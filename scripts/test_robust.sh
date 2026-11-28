@@ -19,7 +19,9 @@ fi
 # 2. Run tests with a timeout to prevent hanging
 echo "Running tests for $DEVICE..."
 OUTPUT_FILE=$(mktemp) || exit 1
-trap 'rm -f "$OUTPUT_FILE"' EXIT INT TERM
+trap 'rm -f "$OUTPUT_FILE"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 timeout 60s "$MONKEYDO" "$PRG" "$DEVICE" -t > "$OUTPUT_FILE" 2>&1
 EXIT_CODE=$?
@@ -33,13 +35,13 @@ fi
 
 # 3. Analyze output (check failures/errors BEFORE anchored PASSED summary;
 # note: Garmin's monkeydo -t can exit non-zero on simulator disconnect even when all tests pass)
-if grep -q "FAILED" "$OUTPUT_FILE"; then
+if grep -Eq "FAILED|^ERROR \(" "$OUTPUT_FILE"; then
     echo "FAILURE: Tests failed."
     exit 1
 elif grep -q "Error:" "$OUTPUT_FILE" || grep -q "Connection refused" "$OUTPUT_FILE"; then
     echo "ERROR: Connection or execution error detected."
     exit 1
-elif grep -Eq "^PASSED \(passed=[0-9]+, failed=0, errors=0\)" "$OUTPUT_FILE"; then
+elif grep -Eq "^PASSED \(passed=[1-9][0-9]*, failed=0, errors=0\)" "$OUTPUT_FILE"; then
     echo "SUCCESS: Tests passed."
     exit 0
 elif [ $EXIT_CODE -ne 0 ]; then

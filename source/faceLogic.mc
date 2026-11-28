@@ -22,6 +22,7 @@ module FaceLogic {
     const DEFAULT_STEP_GOAL = 10000.0;
     const STEPS_FLOAT_SCALE = 1000.0;
     const BATT_THRESHOLD_LOW = 0.20;
+    const HR_INVALID_SAMPLE = 255;
 
     const STR_DASHES = "--";
     const STR_TEMP_DASHES = "--°";
@@ -53,10 +54,10 @@ module FaceLogic {
     }
 
     //
-    // Format heart rate as a string, treating null or non-positive sentinels as dashes
+    // Format heart rate as a string, treating null, non-positive, or invalid (255) sentinels as dashes
     //
     function getHeartRateString(rate as Number?) as String {
-        return (rate != null && rate > 0) ? rate.toString() : STR_DASHES;
+        return (rate != null && rate > 0 && rate < HR_INVALID_SAMPLE) ? rate.toString() : STR_DASHES;
     }
 
     //

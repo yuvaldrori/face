@@ -16,6 +16,7 @@ jobs:
   verify:
     name: Verify & Unit Tests (fenix8solar47mm)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     concurrency:
       group: verify-${{ github.ref }}
       cancel-in-progress: true
@@ -47,12 +48,22 @@ jobs:
           typeCheck: '3'
           extraArgs: '-g --no-gen-styles'
 
+      - name: Verify release build (monkey.jungle, -r -O 3p)
+        uses: blackshadev/garmin-connectiq-build-action@0c36f7cb57b3d77672d922cc73df99682d6fe5d0 # 9.3.0
+        with:
+          projectJungle: ./monkey.jungle
+          developerKey: ./test_key
+          outputPath: ./bin/face-verify-release.prg
+          device: fenix8solar47mm
+          typeCheck: '3'
+          extraArgs: '-r -O 3p --no-gen-styles'
+
       - name: Run Connect IQ unit tests
         run: |
           docker run --rm \
             -v "${{ github.workspace }}:/app" \
             -w /app \
-            ghcr.io/matco/connectiq-tester:v2.11.0 \
+            ghcr.io/matco/connectiq-tester:v2.11.0@sha256:802009faf9d65f4c321c059038272e027a79b120cf932abbb00856ae7cc4204f \
             fenix8solar47mm test_key
 
   build-release:
@@ -60,6 +71,7 @@ jobs:
     needs: verify
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     concurrency:
       group: build-${{ github.ref }}
       cancel-in-progress: true
@@ -144,6 +156,7 @@ jobs:
     needs: build-release
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     concurrency:
       group: release-latest
       cancel-in-progress: false
@@ -171,6 +184,13 @@ jobs:
           BUILD_TIME=$(jq -r '.buildTime' release-artifact/metadata.json)
           COMMIT_SHA=$(jq -r '.commitSha' release-artifact/metadata.json)
           COMMIT_MSG=$(jq -r '.commitMsg' release-artifact/metadata.json)
+
+          # Prevent re-running an older workflow from downgrading the rolling `latest` release.
+          MAIN_HEAD=$(git ls-remote origin refs/heads/main | awk '{print $1}')
+          if [ -n "$MAIN_HEAD" ] && [ "$MAIN_HEAD" != "$COMMIT_SHA" ]; then
+            echo "::warning::Skipping publish: commit ${COMMIT_SHA} is not the current tip of main (${MAIN_HEAD})."
+            exit 0
+          fi
 
           NOTES_FILE="${RUNNER_TEMP}/release-notes.md"
           printf '%s\n' \
@@ -205,6 +225,10 @@ jobs:
               --notes-file "$NOTES_FILE" \
               --latest
           elif printf '%s' "$RELEASE_JSON" | grep -qi "release not found"; then
+            # Ensure any orphaned `latest` tag points at this commit before creating the release.
+            git tag -f latest "$COMMIT_SHA"
+            git push -f origin refs/tags/latest
+
             gh release create latest "release-artifact/${PRG_NAME}" \
               --target "$COMMIT_SHA" \
               --title "$TITLE" \

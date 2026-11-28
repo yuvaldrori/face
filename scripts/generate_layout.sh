@@ -5,6 +5,8 @@ set -euo pipefail
 WIDTH=${1:-260}
 HEIGHT=${2:-260}
 MC_OUT="source/layoutGenerated.mc"
+TMP_OUT=$(mktemp)
+trap 'rm -f "$TMP_OUT"' EXIT
 
 awk -v W="$WIDTH" -v H="$HEIGHT" '
 function vis_offset(dy, r,    s, pi) {
@@ -142,4 +144,6 @@ BEGIN {
 
     printf "    const PEN_WIDTH_DEBUG = 1;\n"
     printf "}\n"
-}' > "$MC_OUT"
+}' > "$TMP_OUT"
+chmod 644 "$TMP_OUT"
+mv "$TMP_OUT" "$MC_OUT"

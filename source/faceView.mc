@@ -38,6 +38,7 @@ class FaceView extends WatchUi.WatchFace {
             });
             if (vectorFont != null) {
                 _timeFont = vectorFont;
+                lastTimeStr = "";
             }
         } catch (e) {}
 

@@ -167,6 +167,7 @@ function testStepRatio(logger as $.Toybox.Test.Logger) as $.Toybox.Lang.Boolean 
     $.Toybox.Test.assert($.FaceLogic.normalizeComplicationSteps(12.5) == 12500.0);
     $.Toybox.Test.assert($.FaceLogic.normalizeComplicationSteps(null) == null);
     $.Toybox.Test.assertEqual($.FaceLogic.getStepRatio($.FaceLogic.normalizeComplicationSteps(10.0), 5000), 1.0);
+    $.Toybox.Test.assertEqual($.FaceLogic.getStepRatio($.FaceLogic.normalizeComplicationSteps(10.0), 20000), 0.5);
     return true;
 }
 
@@ -258,6 +259,7 @@ function testStringFormatting(logger as $.Toybox.Test.Logger) as $.Toybox.Lang.B
     $.Toybox.Test.assertEqual($.FaceLogic.getHeartRateString(75), "75");
     $.Toybox.Test.assertEqual($.FaceLogic.getHeartRateString(0), "--");
     $.Toybox.Test.assertEqual($.FaceLogic.getHeartRateString(-1), "--");
+    $.Toybox.Test.assertEqual($.FaceLogic.getHeartRateString(255), "--");
     $.Toybox.Test.assertEqual($.FaceLogic.getHeartRateString(null), "--");
 
     // 3. Temperature (Celsius, rounded)
@@ -387,8 +389,12 @@ function testComplicationUpdates(logger as $.Toybox.Test.Logger) as $.Toybox.Lan
 
     // Float steps >= 10,000 (Garmin returns thousands as Float, e.g. 10.0 for 10,000 steps)
     comps.needsBackgroundRedraw = false;
+    var actInfo = $.Toybox.ActivityMonitor.getInfo();
+    var activeGoal = (actInfo != null) ? actInfo.stepGoal : null;
+    var expectedFloatRatio = $.FaceLogic.getStepRatio(10000.0, activeGoal);
     $.Toybox.Test.assertEqual(comps.updateComplicationValue(stepsId, 10.0), true);
-    $.Toybox.Test.assertEqual(comps.stepRatio, 1.0);
+    $.Toybox.Test.assertEqual(comps.stepRatio, expectedFloatRatio);
+    $.Toybox.Test.assert(comps.stepRatio > 0.0);
     $.Toybox.Test.assertEqual(comps.needsBackgroundRedraw, true);
 
     $.Toybox.Test.assertEqual(comps.updateComplicationValue(stepsId, "bad"), true);
