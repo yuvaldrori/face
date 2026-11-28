@@ -60,6 +60,8 @@ jobs:
     needs: verify
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
@@ -103,3 +105,17 @@ jobs:
           path: bin/face-release.prg
           if-no-files-found: error
           retention-days: 90
+
+      - name: Publish latest GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for tag in $(gh release list --json tagName --jq '.[].tagName'); do
+            gh release delete "$tag" --yes --cleanup-tag
+          done
+
+          gh release create latest bin/face-release.prg \
+            --target "${{ github.sha }}" \
+            --title "Latest (${GITHUB_SHA:0:7})" \
+            --notes "Automated release build for Garmin Fenix 8 Solar 47mm from commit ${GITHUB_SHA}." \
+            --latest
