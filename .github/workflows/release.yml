@@ -1,7 +1,10 @@
-name: Build Release Artifact
+name: Verify and Build Release
 
 on:
   push:
+    branches:
+      - main
+  pull_request:
     branches:
       - main
   workflow_dispatch:
@@ -10,17 +13,57 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: false
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build-release:
-    name: Build Fenix 8 Solar 47mm Release
+  verify:
+    name: Verify & Unit Tests (fenix8solar47mm)
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
+
+      - name: Verify shell scripts and generate layout
+        run: |
+          bash -n scripts/generate_layout.sh scripts/test_robust.sh
+          mkdir -p bin
+          chmod +x ./scripts/generate_layout.sh
+          ./scripts/generate_layout.sh 260 260
+
+      - name: Generate ephemeral test signing key
+        run: |
+          openssl genrsa 4096 | openssl pkcs8 -topk8 -inform PEM -outform DER -nocrypt -out ./test_key
+          chmod 600 ./test_key
+
+      - name: Verify debug-align build (debug_on)
+        uses: blackshadev/garmin-connectiq-build-action@9.3.0
+        with:
+          projectJungle: ./debug.jungle
+          developerKey: ./test_key
+          outputPath: ./bin/face-debug-align.prg
+          device: fenix8solar47mm
+          typeCheck: '3'
+          extraArgs: '-g --no-gen-styles'
+
+      - name: Run Connect IQ unit tests
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}:/app" \
+            -w /app \
+            ghcr.io/matco/connectiq-tester:v2.11.0 \
+            fenix8solar47mm test_key
+
+  build-release:
+    name: Build Fenix 8 Solar 47mm Release
+    needs: verify
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
 
       - name: Generate layout constants
         run: |
@@ -47,14 +90,14 @@ jobs:
           outputPath: ./bin/face-release.prg
           device: fenix8solar47mm
           typeCheck: '3'
-          extraArgs: '-w -r -O 3p --no-gen-styles'
+          extraArgs: '-r -O 3p --no-gen-styles'
 
       - name: Clean up developer key
         if: always()
         run: rm -f ./developer_key
 
       - name: Upload release artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: face-fenix8solar47mm-release
           path: bin/face-release.prg
