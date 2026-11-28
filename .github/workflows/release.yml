@@ -12,18 +12,19 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
   verify:
     name: Verify & Unit Tests (fenix8solar47mm)
     runs-on: ubuntu-latest
+    concurrency:
+      group: verify-${{ github.ref }}
+      cancel-in-progress: true
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Verify shell scripts and generate layout
         run: |
@@ -34,11 +35,10 @@ jobs:
 
       - name: Generate ephemeral test signing key
         run: |
-          openssl genrsa 4096 | openssl pkcs8 -topk8 -inform PEM -outform DER -nocrypt -out ./test_key
-          chmod 600 ./test_key
+          (umask 077 && openssl genrsa 4096 | openssl pkcs8 -topk8 -inform PEM -outform DER -nocrypt -out ./test_key)
 
       - name: Verify debug-align build (debug_on)
-        uses: blackshadev/garmin-connectiq-build-action@9.3.0
+        uses: blackshadev/garmin-connectiq-build-action@0c36f7cb57b3d77672d922cc73df99682d6fe5d0 # 9.3.0
         with:
           projectJungle: ./debug.jungle
           developerKey: ./test_key
@@ -58,14 +58,17 @@ jobs:
   build-release:
     name: Build Fenix 8 Solar 47mm Release
     needs: verify
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
+    concurrency:
+      group: build-${{ github.ref }}
+      cancel-in-progress: true
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Generate layout constants
         run: |
@@ -81,11 +84,10 @@ jobs:
             echo "::error::DEVELOPER_KEY_B64 secret is required but not set."
             exit 1
           fi
-          printf '%s' "$DEVELOPER_KEY_B64" | base64 --decode > ./developer_key
-          chmod 600 ./developer_key
+          (umask 077 && printf '%s' "$DEVELOPER_KEY_B64" | base64 --decode > ./developer_key)
 
       - name: Build release PRG (fenix8solar47mm)
-        uses: blackshadev/garmin-connectiq-build-action@9.3.0
+        uses: blackshadev/garmin-connectiq-build-action@0c36f7cb57b3d77672d922cc73df99682d6fe5d0 # 9.3.0
         with:
           projectJungle: ./monkey.jungle
           developerKey: ./developer_key
@@ -98,24 +100,124 @@ jobs:
         if: always()
         run: rm -f ./developer_key
 
-      - name: Upload release artifact
-        uses: actions/upload-artifact@v6
-        with:
-          name: face-fenix8solar47mm-release
-          path: bin/face-release.prg
-          if-no-files-found: error
-          retention-days: 90
-
-      - name: Publish latest GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Package release metadata
         run: |
-          for tag in $(gh release list --json tagName --jq '.[].tagName'); do
-            gh release delete "$tag" --yes --cleanup-tag
-          done
+          PRG_SRC="bin/face-release.prg"
+          PRG_NAME="face-release.prg"
+          if [ ! -s "$PRG_SRC" ]; then
+            echo "::error::Missing or empty release binary: $PRG_SRC"
+            exit 1
+          fi
 
-          gh release create latest bin/face-release.prg \
-            --target "${{ github.sha }}" \
-            --title "Latest (${GITHUB_SHA:0:7})" \
-            --notes "Automated release build for Garmin Fenix 8 Solar 47mm from commit ${GITHUB_SHA}." \
-            --latest
+          COMMIT_EPOCH=$(git show -s --format=%ct HEAD)
+          BUILD_TIME=$(date -u -d "@${COMMIT_EPOCH}" +"%Y.%m.%d-%H:%M UTC")
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          COMMIT_MSG=$(git log -1 --pretty=%B)
+
+          mkdir -p release-artifact
+          cp "$PRG_SRC" "release-artifact/${PRG_NAME}"
+
+          jq -n \
+            --arg prgName "$PRG_NAME" \
+            --arg shortSha "$SHORT_SHA" \
+            --arg buildTime "$BUILD_TIME" \
+            --arg commitSha "$GITHUB_SHA" \
+            --arg commitMsg "$COMMIT_MSG" \
+            '{
+              prgName: $prgName,
+              shortSha: $shortSha,
+              buildTime: $buildTime,
+              commitSha: $commitSha,
+              commitMsg: $commitMsg
+            }' > release-artifact/metadata.json
+
+      - name: Upload release artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-artifact
+          path: release-artifact/
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish Latest GitHub Release
+    needs: build-release
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release-latest
+      cancel-in-progress: false
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+
+      - name: Download release artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-artifact
+          path: release-artifact
+
+      - name: Publish latest GitHub Release (zero-downtime)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          PRG_NAME=$(jq -r '.prgName' release-artifact/metadata.json)
+          SHORT_SHA=$(jq -r '.shortSha' release-artifact/metadata.json)
+          BUILD_TIME=$(jq -r '.buildTime' release-artifact/metadata.json)
+          COMMIT_SHA=$(jq -r '.commitSha' release-artifact/metadata.json)
+          COMMIT_MSG=$(jq -r '.commitMsg' release-artifact/metadata.json)
+
+          NOTES_FILE="${RUNNER_TEMP}/release-notes.md"
+          printf '%s\n' \
+            'Automated release build for Garmin Fenix 8 Solar 47mm from `main`.' \
+            '' \
+            "- **Commit:** \`${SHORT_SHA}\` (${COMMIT_SHA})" \
+            "- **Build Time:** ${BUILD_TIME}" \
+            '' \
+            '### Latest Commit' \
+            "${COMMIT_MSG}" > "$NOTES_FILE"
+
+          TITLE="Latest (${BUILD_TIME} · ${SHORT_SHA})"
+
+          if RELEASE_JSON=$(gh release view latest --json assets 2>&1); then
+            # 1. Replace asset in place so /releases/latest/download/face-release.prg stays available.
+            gh release upload latest "release-artifact/${PRG_NAME}" --clobber
+
+            # 2. Remove any stale .prg assets if the filename ever changed.
+            printf '%s' "$RELEASE_JSON" | jq -r '.assets[].name' | while IFS= read -r asset; do
+              if [ -n "$asset" ] && [ "$asset" != "$PRG_NAME" ] && [[ "$asset" == *.prg ]]; then
+                gh release delete-asset latest "$asset" --yes
+              fi
+            done
+
+            # 3. Move the rolling `latest` tag to the built commit and update release metadata.
+            git tag -f latest "$COMMIT_SHA"
+            git push -f origin refs/tags/latest
+
+            gh release edit latest \
+              --target "$COMMIT_SHA" \
+              --title "$TITLE" \
+              --notes-file "$NOTES_FILE" \
+              --latest
+          elif printf '%s' "$RELEASE_JSON" | grep -qi "release not found"; then
+            gh release create latest "release-artifact/${PRG_NAME}" \
+              --target "$COMMIT_SHA" \
+              --title "$TITLE" \
+              --notes-file "$NOTES_FILE" \
+              --latest
+          else
+            echo "::error::Failed to inspect latest release: $RELEASE_JSON"
+            exit 1
+          fi
+
+          # Ensure only the rolling `latest` release exists.
+          gh release list --json tagName --jq '.[] | select(.tagName != "latest") | .tagName' | while IFS= read -r old_tag; do
+            if [ -n "$old_tag" ]; then
+              gh release delete "$old_tag" --yes --cleanup-tag
+            fi
+          done
