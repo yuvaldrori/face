@@ -10,10 +10,13 @@ import Toybox.WatchUi;
 
 class FaceView extends WatchUi.WatchFace {
 
-    public var lastTimeStr as String = "";
+    public var lastHour as Number = -1;
+    public var lastMin as Number = -1;
     public var timeWidths as Array<Number> = [0, 0, 0, 0] as Array<Number>;
     public var timeCharX as Array<Number> = [0, 0, 0, 0] as Array<Number>;
     public var timeCharStrings as Array<String> = ["", "", "", ""] as Array<String>;
+    private var _timeDigits as Array<Number> = [0, 0, 0, 0] as Array<Number>;
+    private var _digitWidths as Array<Number> = [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1] as Array<Number>;
 
     // Data Controller
     public var data as FaceComplications;
@@ -38,7 +41,11 @@ class FaceView extends WatchUi.WatchFace {
             });
             if (vectorFont != null) {
                 _timeFont = vectorFont;
-                lastTimeStr = "";
+                lastHour = -1;
+                lastMin = -1;
+                for (var i = 0; i < _digitWidths.size(); i++) {
+                    _digitWidths[i] = -1;
+                }
             }
         } catch (e) {}
 
@@ -59,12 +66,12 @@ class FaceView extends WatchUi.WatchFace {
     // Acquire or initialize the off-screen buffer for static elements
     //
     public function initializeStaticBuffer() as Graphics.BufferedBitmap? {
-        try {
-            var existing = (staticBuffer != null) ? staticBuffer.get() : null;
-            if (existing instanceof Graphics.BufferedBitmap) {
-                return existing;
-            }
+        var existing = (staticBuffer != null) ? staticBuffer.get() : null;
+        if (existing instanceof Graphics.BufferedBitmap) {
+            return existing;
+        }
 
+        try {
             staticBuffer = Graphics.createBufferedBitmap({
                 :width => LayoutGenerated.WIDTH,
                 :height => LayoutGenerated.HEIGHT,
@@ -114,17 +121,12 @@ class FaceView extends WatchUi.WatchFace {
     }
 
     private function renderAllRings(dc as Graphics.Dc) as Void {
-        // Apply horizontal clip to straighten the top edges of the rings
-        dc.setClip(0, LayoutGenerated.RING_CLIP_Y, LayoutGenerated.WIDTH, LayoutGenerated.RING_CLIP_H);
-
         // 1. Battery Ring (Outer)
         FaceRenderer.drawRingArc(
             dc,
             LayoutGenerated.RING_BATT_R,
             data.batteryRatio,
-            FaceLogic.getBatteryColor(data.batteryRatio),
-            LayoutGenerated.ARC_BATT_VIS_START,
-            LayoutGenerated.ARC_BATT_VIS_SPAN
+            FaceLogic.getBatteryColor(data.batteryRatio)
         );
 
         // 2. Steps Ring (Inner)
@@ -132,29 +134,34 @@ class FaceView extends WatchUi.WatchFace {
             dc,
             LayoutGenerated.RING_STEPS_R,
             data.stepRatio,
-            FaceLogic.COLOR_CYAN,
-            LayoutGenerated.ARC_STEPS_VIS_START,
-            LayoutGenerated.ARC_STEPS_VIS_SPAN
+            FaceLogic.COLOR_CYAN
         );
-
-        dc.clearClip();
     }
 
-    private function updateTimeMetrics(dc as Graphics.Dc, timeStr as String) as Void {
-        lastTimeStr = timeStr;
-        var chars = timeStr.toCharArray();
-        var len = chars.size();
+    private function updateTimeMetrics(dc as Graphics.Dc, hour as Number, min as Number) as Void {
+        lastHour = hour;
+        lastMin = min;
+        _timeDigits[0] = hour / 10;
+        _timeDigits[1] = hour % 10;
+        _timeDigits[2] = min / 10;
+        _timeDigits[3] = min % 10;
+
         var totalW = 0;
-        for (var i = 0; i < len; i++) {
-            var charStr = chars[i].toString();
+        for (var i = 0; i < 4; i++) {
+            var d = _timeDigits[i];
+            var charStr = FaceLogic.DIGIT_STRINGS[d];
             timeCharStrings[i] = charStr;
-            var w = dc.getTextWidthInPixels(charStr, _timeFont);
+            var w = _digitWidths[d];
+            if (w < 0) {
+                w = dc.getTextWidthInPixels(charStr, _timeFont);
+                _digitWidths[d] = w;
+            }
             timeWidths[i] = w;
             totalW += w;
-            if (i < len - 1) { totalW += LayoutGenerated.TIME_TRACKING; }
+            if (i < 3) { totalW += LayoutGenerated.TIME_TRACKING; }
         }
         var curX = LayoutGenerated.CX - (totalW / 2);
-        for (var i = 0; i < len; i++) {
+        for (var i = 0; i < 4; i++) {
             timeCharX[i] = curX;
             curX += timeWidths[i] + LayoutGenerated.TIME_TRACKING;
         }
@@ -163,9 +170,8 @@ class FaceView extends WatchUi.WatchFace {
     public function renderDynamicUI(dc as Graphics.Dc, hour as Number, min as Number) as Void {
         dc.setAntiAlias(true);
 
-        var timeStr = FaceLogic.getTimeString(hour, min);
-        if (!timeStr.equals(lastTimeStr)) {
-            updateTimeMetrics(dc, timeStr);
+        if (hour != lastHour || min != lastMin) {
+            updateTimeMetrics(dc, hour, min);
         }
 
         FaceRenderer.drawCachedTightText(dc, _timeFont, timeCharStrings, timeCharX);

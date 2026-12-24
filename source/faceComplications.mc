@@ -6,7 +6,6 @@
 import Toybox.ActivityMonitor;
 import Toybox.Complications;
 import Toybox.Lang;
-import Toybox.WatchUi;
 
 class FaceComplications {
 
@@ -25,6 +24,7 @@ class FaceComplications {
     public var idHR as Complications.Id;
     public var idWeatherTemp as Complications.Id;
     private var _complicationIds as Array<Complications.Id>;
+    private var _stepGoal as Number? = null;
 
     function initialize() {
         Complications.registerComplicationChangeCallback(self.method(:onComplicationChanged));
@@ -56,14 +56,13 @@ class FaceComplications {
 
     //
     // Handle Complication Data Updates
+    // Updates cached state only; the OS drives 1 Hz redraws when awake and 1/min when asleep
     //
     function onComplicationChanged(id as Complications.Id) as Void {
         var complication = safeGetComplication(id);
         if (complication == null) { return; }
 
-        if (updateComplicationValue(id, complication.value)) {
-            WatchUi.requestUpdate();
-        }
+        updateComplicationValue(id, complication.value);
     }
 
     //
@@ -74,27 +73,26 @@ class FaceComplications {
             ? (val as Numeric)
             : null;
 
-        if (id.equals(idSteps)) {
-            var info = ActivityMonitor.getInfo();
-            var goal = (info != null) ? info.stepGoal : null;
+        if (id.equals(idHR)) {
+            var newHrStr = FaceLogic.getHeartRateString((numVal != null) ? numVal.toNumber() : null);
+            if (!newHrStr.equals(hrStr)) {
+                hrStr = newHrStr;
+                return true;
+            }
+        } else if (id.equals(idSteps)) {
             var steps = FaceLogic.normalizeComplicationSteps(numVal);
-            var newRatio = FaceLogic.getStepRatio(steps, goal);
-            if (newRatio != stepRatio) {
+            var newRatio = FaceLogic.getStepRatio(steps, _stepGoal);
+            if (FaceLogic.getArcSweepDegrees(newRatio) != FaceLogic.getArcSweepDegrees(stepRatio)) {
                 stepRatio = newRatio;
                 needsBackgroundRedraw = true;
                 return true;
             }
         } else if (id.equals(idBattery)) {
             var newRatio = FaceLogic.getBatteryRatio(numVal);
-            if (newRatio != batteryRatio) {
+            if (FaceLogic.getArcSweepDegrees(newRatio) != FaceLogic.getArcSweepDegrees(batteryRatio) ||
+                FaceLogic.getBatteryColor(newRatio) != FaceLogic.getBatteryColor(batteryRatio)) {
                 batteryRatio = newRatio;
                 needsBackgroundRedraw = true;
-                return true;
-            }
-        } else if (id.equals(idHR)) {
-            var newHrStr = FaceLogic.getHeartRateString((numVal != null) ? numVal.toNumber() : null);
-            if (!newHrStr.equals(hrStr)) {
-                hrStr = newHrStr;
                 return true;
             }
         } else if (id.equals(idWeatherTemp)) {
@@ -108,9 +106,12 @@ class FaceComplications {
     }
 
     //
-    // Query latest complication values on wake
+    // Query latest complication values and cached step goal on startup and wake
     //
     public function refreshFromComplications() as Void {
+        var info = ActivityMonitor.getInfo();
+        _stepGoal = (info != null) ? info.stepGoal : null;
+
         for (var i = 0; i < _complicationIds.size(); i++) {
             var id = _complicationIds[i];
             var complication = safeGetComplication(id);

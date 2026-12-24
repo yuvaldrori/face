@@ -9,54 +9,48 @@ TMP_OUT=$(mktemp)
 trap 'rm -f "$TMP_OUT"' EXIT
 
 awk -v W="$WIDTH" -v H="$HEIGHT" '
-function vis_offset(dy, r,    s, pi) {
-    pi = 3.141592653589793
-    s = dy / r
-    return int((atan2(s, sqrt(1 - s * s)) * 180 / pi) + 0.5)
-}
 BEGIN {
     cx = int(W / 2)
     cy = int(H / 2)
     screen_r = int(W / 2) - 1
 
-    # --- Ring Configuration (Bottom arcs only) ---
+    # --- Ring Configuration (Full 360° rings starting at 12:00) ---
     ring_batt_r = 120
     ring_width = 12
     inner_ring_gap = 2
     ring_steps_r = ring_batt_r - ring_width - inner_ring_gap
 
-    arc_start = 200
-    arc_end = 340
-    ring_clip_y = 190
-    ring_clip_h = H - ring_clip_y
+    arc_start = 90
+    arc_span = 360
 
-    clip_dy = ring_clip_y - cy
-    batt_off = vis_offset(clip_dy, ring_batt_r)
-    arc_batt_vis_start = 180 + batt_off
-    arc_batt_vis_span = 180 - (2 * batt_off)
-
-    steps_off = vis_offset(clip_dy, ring_steps_r)
-    arc_steps_vis_start = 180 + steps_off
-    arc_steps_vis_span = 180 - (2 * steps_off)
-
-    # --- Huge Vector Font Positioning ---
+    # --- Huge Vector Font Positioning (ink-centered on CY) ---
     huge_font_h = 180
+    huge_ink_top = 33
+    huge_ink_h = 111
     time_tracking = -14
-    time_v_offset = 10
-    y_time = int(cy - (huge_font_h / 2) - time_v_offset)
+    time_ink_top = cy - int(huge_ink_h / 2)
+    time_ink_bottom = time_ink_top + huge_ink_h - 1
+    y_time = time_ink_top - huge_ink_top
 
-    # --- HR & Weather Vertical Positioning ---
-    y_hr = y_time - 22
-    y_weather = y_time + huge_font_h - 25
+    # --- HR & Weather Vertical Positioning (equal ink gap above & below Time) ---
+    small_font_h = 32
+    small_ink_top = 6
+    small_ink_h = 19
+    widget_ink_gap = 15
+    hr_ink_bottom = time_ink_top - widget_ink_gap - 1
+    hr_ink_top = hr_ink_bottom - (small_ink_h - 1)
+    y_hr = hr_ink_top - small_ink_top
+    temp_ink_top = time_ink_bottom + widget_ink_gap + 1
+    y_weather = temp_ink_top - small_ink_top
 
     # --- Heart Icon & HR Horizontal Layout ---
     heart_lobe_r = 7
     heart_lobe_offset = 6
-    heart_lobe_y_offset = -2
+    heart_lobe_y_offset = -4
     heart_poly_h_offset = 13
-    heart_poly_tip_v = 14
+    heart_poly_tip_v = 12
     heart_poly_top_v_offset = 2
-    heart_v_anchor = 15
+    hr_ink_center = int((hr_ink_top + hr_ink_bottom) / 2)
 
     hr_icon_w = 2 * (heart_lobe_offset + heart_lobe_r)
     hr_gap = 8
@@ -68,28 +62,29 @@ BEGIN {
 
     heart_lobe_l_x = hr_x - heart_lobe_offset
     heart_lobe_r_x = hr_x + heart_lobe_offset
-    heart_lobe_y = y_hr + heart_v_anchor + heart_lobe_y_offset
+    heart_lobe_y = hr_ink_center + heart_lobe_y_offset
     hr_left = heart_lobe_l_x - heart_lobe_r
 
     p1_x = hr_x - heart_poly_h_offset
     p2_x = hr_x + heart_poly_h_offset
     poly_top_y = heart_lobe_y + heart_poly_top_v_offset
-    p3_y = y_hr + heart_v_anchor + heart_poly_tip_v
+    p3_y = hr_ink_center + heart_poly_tip_v
 
     # --- Touch Targets (Generous press-and-hold hitboxes) ---
+    touch_v_pad = 7
+
     touch_hr_w = 100
     touch_hr_h = 44
     touch_hr_x1 = int(cx - (touch_hr_w / 2))
     touch_hr_x2 = int(cx + (touch_hr_w / 2))
-    touch_hr_y1 = 0
+    touch_hr_y1 = y_hr - touch_v_pad
     touch_hr_y2 = touch_hr_y1 + touch_hr_h
 
     touch_temp_w = 90
     touch_temp_h = 44
-    touch_temp_v_pad = 7
     touch_temp_x1 = int(cx - (touch_temp_w / 2))
     touch_temp_x2 = int(cx + (touch_temp_w / 2))
-    touch_temp_y1 = y_weather - touch_temp_v_pad
+    touch_temp_y1 = y_weather - touch_v_pad
     touch_temp_y2 = touch_temp_y1 + touch_temp_h
 
     printf "module LayoutGenerated {\n"
@@ -104,13 +99,7 @@ BEGIN {
     printf "    const RING_STEPS_R = %d;\n\n", ring_steps_r
 
     printf "    const ARC_START = %d;\n", arc_start
-    printf "    const ARC_END = %d;\n", arc_end
-    printf "    const ARC_BATT_VIS_START = %d;\n", arc_batt_vis_start
-    printf "    const ARC_BATT_VIS_SPAN = %d;\n", arc_batt_vis_span
-    printf "    const ARC_STEPS_VIS_START = %d;\n", arc_steps_vis_start
-    printf "    const ARC_STEPS_VIS_SPAN = %d;\n", arc_steps_vis_span
-    printf "    const RING_CLIP_Y = %d;\n", ring_clip_y
-    printf "    const RING_CLIP_H = %d;\n\n", ring_clip_h
+    printf "    const ARC_SPAN = %d;\n\n", arc_span
 
     printf "    const Y_TIME = %d;\n", y_time
     printf "    const HUGE_FONT_SIZE = %d;\n", huge_font_h

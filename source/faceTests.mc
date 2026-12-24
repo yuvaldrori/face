@@ -13,16 +13,23 @@ import Toybox.Graphics;
 (:test)
 class MockDc extends $.Toybox.Lang.Object {
     var drawArcCalls as $.Toybox.Lang.Number = 0;
+    var drawCircleCalls as $.Toybox.Lang.Number = 0;
     var setAntiAliasCalls as $.Toybox.Lang.Number = 0;
     var getTextWidthCalls as $.Toybox.Lang.Number = 0;
     var setClipCalls as $.Toybox.Lang.Number = 0;
     var clearClipCalls as $.Toybox.Lang.Number = 0;
+    var lastDirection as $.Toybox.Graphics.ArcDirection = $.Toybox.Graphics.ARC_COUNTER_CLOCKWISE;
+    var lastX as $.Toybox.Lang.Number = 0;
+    var lastY as $.Toybox.Lang.Number = 0;
+    var lastR as $.Toybox.Lang.Number = 0;
+    var lastPenWidth as $.Toybox.Lang.Number = 0;
     var lastStart as $.Toybox.Lang.Number = 0;
     var lastEnd as $.Toybox.Lang.Float = 0.0;
     var fillRectangleCalls as $.Toybox.Lang.Number = 0;
     var fillCircleCalls as $.Toybox.Lang.Number = 0;
     var fillPolygonCalls as $.Toybox.Lang.Number = 0;
     var drawBitmapCalls as $.Toybox.Lang.Number = 0;
+    var lastFgColor as $.Toybox.Graphics.ColorValue = $.Toybox.Graphics.COLOR_BLACK;
     var lastBgColor as $.Toybox.Graphics.ColorValue = $.Toybox.Graphics.COLOR_BLACK;
     var lastAntiAliasState as $.Toybox.Lang.Boolean = false;
     var antiAliasStates as $.Toybox.Lang.Array<$.Toybox.Lang.Boolean> = [] as $.Toybox.Lang.Array<$.Toybox.Lang.Boolean>;
@@ -53,8 +60,19 @@ class MockDc extends $.Toybox.Lang.Object {
 
     function drawArc(x as $.Toybox.Lang.Number, y as $.Toybox.Lang.Number, r as $.Toybox.Lang.Number, d as $.Toybox.Graphics.ArcDirection, s as $.Toybox.Lang.Numeric, e as $.Toybox.Lang.Numeric) as Void {
         drawArcCalls++;
+        lastX = x;
+        lastY = y;
+        lastR = r;
+        lastDirection = d;
         lastStart = s.toNumber();
         lastEnd = e.toFloat();
+    }
+
+    function drawCircle(x as $.Toybox.Lang.Numeric, y as $.Toybox.Lang.Numeric, r as $.Toybox.Lang.Numeric) as Void {
+        drawCircleCalls++;
+        lastX = x.toNumber();
+        lastY = y.toNumber();
+        lastR = r.toNumber();
     }
 
     function setAntiAlias(enable as $.Toybox.Lang.Boolean) as Void {
@@ -64,10 +82,13 @@ class MockDc extends $.Toybox.Lang.Object {
     }
 
     function setColor(f as $.Toybox.Graphics.ColorValue, b as $.Toybox.Graphics.ColorValue) as Void {
+        lastFgColor = f;
         lastBgColor = b;
     }
 
-    function setPenWidth(w as $.Toybox.Lang.Number) as Void {}
+    function setPenWidth(w as $.Toybox.Lang.Number) as Void {
+        lastPenWidth = w;
+    }
     function setClip(x as $.Toybox.Lang.Number, y as $.Toybox.Lang.Number, w as $.Toybox.Lang.Number, h as $.Toybox.Lang.Number) as Void {
         setClipCalls++;
     }
@@ -99,16 +120,9 @@ function testLayoutBoundaries(logger as $.Toybox.Test.Logger) as $.Toybox.Lang.B
     $.Toybox.Test.assertEqual($.LayoutGenerated.CY, $.LayoutGenerated.HEIGHT / 2);
     $.Toybox.Test.assert($.LayoutGenerated.RING_BATT_R + ($.LayoutGenerated.RING_WIDTH / 2) <= $.LayoutGenerated.SCREEN_R);
     $.Toybox.Test.assert($.LayoutGenerated.RING_STEPS_R + ($.LayoutGenerated.RING_WIDTH / 2) < $.LayoutGenerated.RING_BATT_R - ($.LayoutGenerated.RING_WIDTH / 2));
-    $.Toybox.Test.assertEqual($.LayoutGenerated.RING_CLIP_Y + $.LayoutGenerated.RING_CLIP_H, $.LayoutGenerated.HEIGHT);
-
-    // Visible arc spans must lie strictly within clipped bounds and be exactly symmetric around 270 deg
-    $.Toybox.Test.assert($.LayoutGenerated.ARC_BATT_VIS_START > $.LayoutGenerated.ARC_START);
-    $.Toybox.Test.assert($.LayoutGenerated.ARC_BATT_VIS_START + $.LayoutGenerated.ARC_BATT_VIS_SPAN < $.LayoutGenerated.ARC_END);
-    $.Toybox.Test.assertEqual((2 * $.LayoutGenerated.ARC_BATT_VIS_START) + $.LayoutGenerated.ARC_BATT_VIS_SPAN, 540);
-
-    $.Toybox.Test.assert($.LayoutGenerated.ARC_STEPS_VIS_START > $.LayoutGenerated.ARC_START);
-    $.Toybox.Test.assert($.LayoutGenerated.ARC_STEPS_VIS_START + $.LayoutGenerated.ARC_STEPS_VIS_SPAN < $.LayoutGenerated.ARC_END);
-    $.Toybox.Test.assertEqual((2 * $.LayoutGenerated.ARC_STEPS_VIS_START) + $.LayoutGenerated.ARC_STEPS_VIS_SPAN, 540);
+    $.Toybox.Test.assertEqual($.LayoutGenerated.ARC_START, 90);
+    $.Toybox.Test.assertEqual($.LayoutGenerated.ARC_SPAN, 360);
+    $.Toybox.Test.assert($.LayoutGenerated.Y_TIME > 0 && $.LayoutGenerated.Y_TIME + $.LayoutGenerated.HUGE_FONT_SIZE < $.LayoutGenerated.HEIGHT);
     return true;
 }
 
@@ -136,6 +150,7 @@ function testTouchTargets(logger as $.Toybox.Test.Logger) as $.Toybox.Lang.Boole
     $.Toybox.Test.assert($.LayoutGenerated.TOUCH_TEMP_Y1 <= $.LayoutGenerated.Y_WEATHER && $.LayoutGenerated.Y_WEATHER <= $.LayoutGenerated.TOUCH_TEMP_Y2);
 
     $.Toybox.Test.assert($.LayoutGenerated.TOUCH_HR_Y2 < $.LayoutGenerated.TOUCH_TEMP_Y1);
+    $.Toybox.Test.assertEqual($.LayoutGenerated.TOUCH_HR_Y1 + $.LayoutGenerated.TOUCH_TEMP_Y2, $.LayoutGenerated.HEIGHT);
     return true;
 }
 
@@ -168,6 +183,21 @@ function testStepRatio(logger as $.Toybox.Test.Logger) as $.Toybox.Lang.Boolean 
     $.Toybox.Test.assert($.FaceLogic.normalizeComplicationSteps(null) == null);
     $.Toybox.Test.assertEqual($.FaceLogic.getStepRatio($.FaceLogic.normalizeComplicationSteps(10.0), 5000), 1.0);
     $.Toybox.Test.assertEqual($.FaceLogic.getStepRatio($.FaceLogic.normalizeComplicationSteps(10.0), 20000), 0.5);
+
+    // Quantized integer arc sweep degrees [0, ARC_SPAN]
+    $.Toybox.Test.assertEqual($.FaceLogic.getArcSweepDegrees(-0.5), 0);
+    $.Toybox.Test.assertEqual($.FaceLogic.getArcSweepDegrees(0.0), 0);
+    $.Toybox.Test.assertEqual($.FaceLogic.getArcSweepDegrees(0.0027), 0);
+    $.Toybox.Test.assertEqual($.FaceLogic.getArcSweepDegrees(0.0028), 1);
+    $.Toybox.Test.assertEqual($.FaceLogic.getArcSweepDegrees(0.25), 90);
+    $.Toybox.Test.assertEqual($.FaceLogic.getArcSweepDegrees(0.5), 180);
+    $.Toybox.Test.assertEqual($.FaceLogic.getArcSweepDegrees(0.75), 270);
+    $.Toybox.Test.assertEqual($.FaceLogic.getArcSweepDegrees(0.9999), 359);
+    $.Toybox.Test.assertEqual($.FaceLogic.getArcSweepDegrees(1.0), 360);
+    $.Toybox.Test.assertEqual($.FaceLogic.getArcSweepDegrees(1.5), 360);
+    var nanRatio = $.Toybox.Math.sqrt(-1.0).toFloat();
+    $.Toybox.Test.assert(nanRatio != nanRatio);
+    $.Toybox.Test.assertEqual($.FaceLogic.getArcSweepDegrees(nanRatio), 0);
     return true;
 }
 
@@ -184,22 +214,6 @@ function testTransparencyRegression(logger as $.Toybox.Test.Logger) as $.Toybox.
     for (var i = 0; i < mockDc.drawTextBgColors.size(); i++) {
         $.Toybox.Test.assertEqual(mockDc.drawTextBgColors[i], $.Toybox.Graphics.COLOR_TRANSPARENT);
     }
-    return true;
-}
-
-//
-// Regression Test: Verify that setAntiAlias() is NEVER called on the full static buffer path
-//
-(:test)
-function testAntiAliasShieldValidation(logger as $.Toybox.Test.Logger) as $.Toybox.Lang.Boolean {
-    var mockDc = new MockDc();
-    var view = new $.FaceView();
-    view.data.batteryRatio = 0.5;
-    view.data.stepRatio = 0.5;
-
-    view.renderStatic(mockDc as $.Toybox.Graphics.Dc);
-    $.Toybox.Test.assertEqual(mockDc.drawArcCalls, 2);
-    $.Toybox.Test.assertEqual(mockDc.setAntiAliasCalls, 0);
     return true;
 }
 
@@ -246,23 +260,18 @@ function testStaticBufferRecovery(logger as $.Toybox.Test.Logger) as $.Toybox.La
 }
 
 //
-// Verify time, heart rate, and temperature string formatting
+// Verify heart rate and temperature string formatting
 //
 (:test)
 function testStringFormatting(logger as $.Toybox.Test.Logger) as $.Toybox.Lang.Boolean {
-    // 1. Time (zero-padded 4-digit string)
-    $.Toybox.Test.assertEqual($.FaceLogic.getTimeString(13, 15), "1315");
-    $.Toybox.Test.assertEqual($.FaceLogic.getTimeString(9, 5), "0905");
-    $.Toybox.Test.assertEqual($.FaceLogic.getTimeString(0, 0), "0000");
-
-    // 2. Heart Rate
+    // 1. Heart Rate
     $.Toybox.Test.assertEqual($.FaceLogic.getHeartRateString(75), "75");
     $.Toybox.Test.assertEqual($.FaceLogic.getHeartRateString(0), "--");
     $.Toybox.Test.assertEqual($.FaceLogic.getHeartRateString(-1), "--");
     $.Toybox.Test.assertEqual($.FaceLogic.getHeartRateString(255), "--");
     $.Toybox.Test.assertEqual($.FaceLogic.getHeartRateString(null), "--");
 
-    // 3. Temperature (Celsius, rounded)
+    // 2. Temperature (Celsius, rounded)
     $.Toybox.Test.assertEqual($.FaceLogic.getTempString(22), "22°");
     $.Toybox.Test.assertEqual($.FaceLogic.getTempString(22.4), "22°");
     $.Toybox.Test.assertEqual($.FaceLogic.getTempString(22.8), "23°");
@@ -283,21 +292,24 @@ function testWidthCacheInvalidation(logger as $.Toybox.Test.Logger) as $.Toybox.
     var view = new $.FaceView();
     var mockDc = new MockDc();
 
-    $.Toybox.Test.assertEqual(view.lastTimeStr, "");
+    $.Toybox.Test.assertEqual(view.lastHour, -1);
+    $.Toybox.Test.assertEqual(view.lastMin, -1);
 
-    // 1. First render at 10:41 populates the 4-character cache
+    // 1. First render at 10:41 measures unique digits "1", "0", "4" (second "1" hits cache)
     view.renderDynamicUI(mockDc as $.Toybox.Graphics.Dc, 10, 41);
-    $.Toybox.Test.assertEqual(view.lastTimeStr, "1041");
-    $.Toybox.Test.assertEqual(mockDc.getTextWidthCalls, 4);
+    $.Toybox.Test.assertEqual(view.lastHour, 10);
+    $.Toybox.Test.assertEqual(view.lastMin, 41);
+    $.Toybox.Test.assertEqual(mockDc.getTextWidthCalls, 3);
 
-    // 2. Second render at same minute reuses cached widths
+    // 2. Second render at same minute reuses cached metrics
     view.renderDynamicUI(mockDc as $.Toybox.Graphics.Dc, 10, 41);
-    $.Toybox.Test.assertEqual(mockDc.getTextWidthCalls, 4);
+    $.Toybox.Test.assertEqual(mockDc.getTextWidthCalls, 3);
 
-    // 3. Minute change to 10:42 invalidates cache and updates character strings and coordinates
+    // 3. Minute change to 10:42 measures only new digit "2" and updates strings and coordinates
     view.renderDynamicUI(mockDc as $.Toybox.Graphics.Dc, 10, 42);
-    $.Toybox.Test.assertEqual(view.lastTimeStr, "1042");
-    $.Toybox.Test.assertEqual(mockDc.getTextWidthCalls, 8);
+    $.Toybox.Test.assertEqual(view.lastHour, 10);
+    $.Toybox.Test.assertEqual(view.lastMin, 42);
+    $.Toybox.Test.assertEqual(mockDc.getTextWidthCalls, 4);
     $.Toybox.Test.assertEqual(view.timeCharStrings.size(), 4);
     $.Toybox.Test.assertEqual(view.timeCharStrings[0], "1");
     $.Toybox.Test.assertEqual(view.timeCharStrings[1], "0");
@@ -312,6 +324,23 @@ function testWidthCacheInvalidation(logger as $.Toybox.Test.Logger) as $.Toybox.
             $.Toybox.Test.assertEqual(view.timeCharX[i] - view.timeCharX[i - 1], view.timeWidths[i - 1] + $.LayoutGenerated.TIME_TRACKING);
         }
     }
+
+    // 4. Leading-zero minute/hour change to 04:02 reuses already cached digits with zero new width calls
+    view.renderDynamicUI(mockDc as $.Toybox.Graphics.Dc, 4, 2);
+    $.Toybox.Test.assertEqual(view.lastHour, 4);
+    $.Toybox.Test.assertEqual(view.lastMin, 2);
+    $.Toybox.Test.assertEqual(mockDc.getTextWidthCalls, 4);
+    $.Toybox.Test.assertEqual(view.timeCharStrings[0], "0");
+    $.Toybox.Test.assertEqual(view.timeCharStrings[1], "4");
+    $.Toybox.Test.assertEqual(view.timeCharStrings[2], "0");
+    $.Toybox.Test.assertEqual(view.timeCharStrings[3], "2");
+
+    // 5. onLayout loads vector font and invalidates lastHour/lastMin and _digitWidths cache
+    view.onLayout(mockDc as $.Toybox.Graphics.Dc);
+    $.Toybox.Test.assertEqual(view.lastHour, -1);
+    $.Toybox.Test.assertEqual(view.lastMin, -1);
+    view.renderDynamicUI(mockDc as $.Toybox.Graphics.Dc, 10, 41);
+    $.Toybox.Test.assertEqual(mockDc.getTextWidthCalls, 7);
     return true;
 }
 
@@ -363,6 +392,18 @@ function testComplicationUpdates(logger as $.Toybox.Test.Logger) as $.Toybox.Lan
     $.Toybox.Test.assertEqual(comps.updateComplicationValue(battId, 80.0), false);
     $.Toybox.Test.assertEqual(comps.needsBackgroundRedraw, false);
 
+    // Sub-degree battery change (80.0 and 80.1 both quantize to 288 deg, green) skips redraw
+    $.Toybox.Test.assertEqual(comps.updateComplicationValue(battId, 80.1), false);
+    $.Toybox.Test.assertEqual(comps.needsBackgroundRedraw, false);
+
+    // Battery color threshold crossing within the same degree (20.0 red -> 20.1 green, both 72 deg) still redraws
+    $.Toybox.Test.assertEqual(comps.updateComplicationValue(battId, 20.0), true);
+    $.Toybox.Test.assertEqual(comps.needsBackgroundRedraw, true);
+    comps.needsBackgroundRedraw = false;
+    $.Toybox.Test.assertEqual(comps.updateComplicationValue(battId, 20.1), true);
+    $.Toybox.Test.assertEqual(comps.needsBackgroundRedraw, true);
+    $.Toybox.Test.assertEqual($.FaceLogic.getBatteryColor(comps.batteryRatio), $.FaceLogic.COLOR_GREEN);
+
     // Null and non-numeric battery clear ratio to 0.0
     $.Toybox.Test.assertEqual(comps.updateComplicationValue(battId, null), true);
     $.Toybox.Test.assertEqual(comps.batteryRatio, 0.0);
@@ -399,6 +440,19 @@ function testComplicationUpdates(logger as $.Toybox.Test.Logger) as $.Toybox.Lan
 
     $.Toybox.Test.assertEqual(comps.updateComplicationValue(stepsId, "bad"), true);
     $.Toybox.Test.assertEqual(comps.stepRatio, 0.0);
+
+    // Sub-degree steps change skips redraw; crossing into next degree triggers redraw
+    var effectiveGoal = (activeGoal != null && activeGoal > 0) ? activeGoal.toFloat() : $.FaceLogic.DEFAULT_STEP_GOAL;
+    var baseSteps = (effectiveGoal * 0.501).toNumber();
+    var nextDegSteps = (effectiveGoal * 0.51).toNumber();
+    comps.needsBackgroundRedraw = false;
+    $.Toybox.Test.assertEqual(comps.updateComplicationValue(stepsId, baseSteps), true);
+    $.Toybox.Test.assertEqual(comps.needsBackgroundRedraw, true);
+    comps.needsBackgroundRedraw = false;
+    $.Toybox.Test.assertEqual(comps.updateComplicationValue(stepsId, baseSteps + 1), false);
+    $.Toybox.Test.assertEqual(comps.needsBackgroundRedraw, false);
+    $.Toybox.Test.assertEqual(comps.updateComplicationValue(stepsId, nextDegSteps), true);
+    $.Toybox.Test.assertEqual(comps.needsBackgroundRedraw, true);
     comps.needsBackgroundRedraw = false;
 
     // 3. Heart rate update formats string and does NOT trigger static background redraw
@@ -479,16 +533,22 @@ function testPaletteCompleteness(logger as $.Toybox.Test.Logger) as $.Toybox.Lan
 function testFaceRenderer(logger as $.Toybox.Test.Logger) as $.Toybox.Lang.Boolean {
     var mockDc = new MockDc();
 
-    // 1. Test Ring Arc (50% lands at exact bottom center 270 deg)
+    // 1. Test Ring Arc (50% clockwise from 12 o'clock lands at 270 deg)
     $.FaceRenderer.drawRingArc(
         mockDc as $.Toybox.Graphics.Dc,
         $.LayoutGenerated.RING_BATT_R,
         0.5,
-        $.FaceLogic.COLOR_RED,
-        $.LayoutGenerated.ARC_BATT_VIS_START,
-        $.LayoutGenerated.ARC_BATT_VIS_SPAN
+        $.FaceLogic.COLOR_RED
     );
     $.Toybox.Test.assertEqual(mockDc.drawArcCalls, 1);
+    $.Toybox.Test.assertEqual(mockDc.drawCircleCalls, 0);
+    $.Toybox.Test.assertEqual(mockDc.lastX, $.LayoutGenerated.CX);
+    $.Toybox.Test.assertEqual(mockDc.lastY, $.LayoutGenerated.CY);
+    $.Toybox.Test.assertEqual(mockDc.lastR, $.LayoutGenerated.RING_BATT_R);
+    $.Toybox.Test.assertEqual(mockDc.lastPenWidth, $.LayoutGenerated.RING_WIDTH);
+    $.Toybox.Test.assertEqual(mockDc.lastFgColor, $.FaceLogic.COLOR_RED);
+    $.Toybox.Test.assertEqual(mockDc.lastBgColor, $.FaceLogic.COLOR_BLACK);
+    $.Toybox.Test.assertEqual(mockDc.lastDirection, $.Toybox.Graphics.ARC_CLOCKWISE);
     $.Toybox.Test.assertEqual(mockDc.lastStart, $.LayoutGenerated.ARC_START);
     $.Toybox.Test.assertEqual(mockDc.lastEnd, 270.0);
 
@@ -512,7 +572,7 @@ function testFaceRenderer(logger as $.Toybox.Test.Logger) as $.Toybox.Lang.Boole
 }
 
 //
-// Verify full static render pass (background clear, balanced clip, rings, and heart icon)
+// Verify full static render pass (background clear, unclipped rings, heart icon, and no setAntiAlias on static buffer)
 //
 (:test)
 function testAlwaysOnStaticUI(logger as $.Toybox.Test.Logger) as $.Toybox.Lang.Boolean {
@@ -523,11 +583,27 @@ function testAlwaysOnStaticUI(logger as $.Toybox.Test.Logger) as $.Toybox.Lang.B
     view.data.stepRatio = 0.5;
     view.renderStatic(mockDc as $.Toybox.Graphics.Dc);
     $.Toybox.Test.assertEqual(mockDc.fillRectangleCalls, 1);
-    $.Toybox.Test.assertEqual(mockDc.setClipCalls, 1);
-    $.Toybox.Test.assertEqual(mockDc.clearClipCalls, 1);
+    $.Toybox.Test.assertEqual(mockDc.setAntiAliasCalls, 0);
+    $.Toybox.Test.assertEqual(mockDc.setClipCalls, 0);
+    $.Toybox.Test.assertEqual(mockDc.clearClipCalls, 0);
     $.Toybox.Test.assertEqual(mockDc.drawArcCalls, 2);
+    $.Toybox.Test.assertEqual(mockDc.drawCircleCalls, 0);
     $.Toybox.Test.assertEqual(mockDc.fillCircleCalls, 2);
     $.Toybox.Test.assertEqual(mockDc.fillPolygonCalls, 1);
+
+    // Full 100% rings use drawCircle with no clipping
+    var fullDc = new MockDc();
+    view.data.batteryRatio = 1.0;
+    view.data.stepRatio = 1.0;
+    view.renderStatic(fullDc as $.Toybox.Graphics.Dc);
+    $.Toybox.Test.assertEqual(fullDc.fillRectangleCalls, 1);
+    $.Toybox.Test.assertEqual(fullDc.setAntiAliasCalls, 0);
+    $.Toybox.Test.assertEqual(fullDc.setClipCalls, 0);
+    $.Toybox.Test.assertEqual(fullDc.clearClipCalls, 0);
+    $.Toybox.Test.assertEqual(fullDc.drawArcCalls, 0);
+    $.Toybox.Test.assertEqual(fullDc.drawCircleCalls, 2);
+    $.Toybox.Test.assertEqual(fullDc.fillCircleCalls, 2);
+    $.Toybox.Test.assertEqual(fullDc.fillPolygonCalls, 1);
     return true;
 }
 
@@ -538,53 +614,91 @@ function testAlwaysOnStaticUI(logger as $.Toybox.Test.Logger) as $.Toybox.Lang.B
 function testRingArcClamping(logger as $.Toybox.Test.Logger) as $.Toybox.Lang.Boolean {
     var mockDc = new MockDc();
 
-    // Ratio > 1.0 clamps to ARC_END (340) for clean flat clipped cap
+    // Ratio > 1.0 draws full circle via drawCircle without drawArc
     mockDc.drawArcCalls = 0;
-    mockDc.lastEnd = 0.0;
-    $.FaceRenderer.drawRingArc(mockDc as $.Toybox.Graphics.Dc, 100, 1.5, $.FaceLogic.COLOR_RED, $.LayoutGenerated.ARC_BATT_VIS_START, $.LayoutGenerated.ARC_BATT_VIS_SPAN);
-    $.Toybox.Test.assertEqual(mockDc.drawArcCalls, 1);
-    $.Toybox.Test.assertEqual(mockDc.lastEnd, $.LayoutGenerated.ARC_END.toFloat());
-
-    // Ratio == 1.0 also draws to ARC_END (reset state so stale lastEnd cannot mask a no-op)
-    mockDc.drawArcCalls = 0;
-    mockDc.lastEnd = 0.0;
-    $.FaceRenderer.drawRingArc(mockDc as $.Toybox.Graphics.Dc, 100, 1.0, $.FaceLogic.COLOR_CYAN, $.LayoutGenerated.ARC_STEPS_VIS_START, $.LayoutGenerated.ARC_STEPS_VIS_SPAN);
-    $.Toybox.Test.assertEqual(mockDc.drawArcCalls, 1);
-    $.Toybox.Test.assertEqual(mockDc.lastEnd, $.LayoutGenerated.ARC_END.toFloat());
-
-    // Ratio just below 1.0 stays inside the visible span (< ARC_END)
-    mockDc.drawArcCalls = 0;
-    mockDc.lastEnd = 0.0;
-    $.FaceRenderer.drawRingArc(mockDc as $.Toybox.Graphics.Dc, 100, 0.99, $.FaceLogic.COLOR_GREEN, $.LayoutGenerated.ARC_BATT_VIS_START, $.LayoutGenerated.ARC_BATT_VIS_SPAN);
-    $.Toybox.Test.assertEqual(mockDc.drawArcCalls, 1);
-    $.Toybox.Test.assert(mockDc.lastEnd > $.LayoutGenerated.ARC_BATT_VIS_START && mockDc.lastEnd < $.LayoutGenerated.ARC_END);
-
-    // 50% maps to 270 deg for Steps ring as well
-    mockDc.drawArcCalls = 0;
-    mockDc.lastEnd = 0.0;
-    $.FaceRenderer.drawRingArc(mockDc as $.Toybox.Graphics.Dc, 100, 0.5, $.FaceLogic.COLOR_CYAN, $.LayoutGenerated.ARC_STEPS_VIS_START, $.LayoutGenerated.ARC_STEPS_VIS_SPAN);
-    $.Toybox.Test.assertEqual(mockDc.drawArcCalls, 1);
-    $.Toybox.Test.assertEqual(mockDc.lastEnd, 270.0);
-
-    // Tiny positive ratio (e.g. 50 steps / 10000 = 0.005) must never emit end <= start
-    mockDc.drawArcCalls = 0;
-    mockDc.lastEnd = 0.0;
-    $.FaceRenderer.drawRingArc(mockDc as $.Toybox.Graphics.Dc, 100, 0.005, $.FaceLogic.COLOR_CYAN, $.LayoutGenerated.ARC_STEPS_VIS_START, $.LayoutGenerated.ARC_STEPS_VIS_SPAN);
-    $.Toybox.Test.assertEqual(mockDc.drawArcCalls, 1);
-    $.Toybox.Test.assert(mockDc.lastEnd > mockDc.lastStart);
-
-    // Defense-in-depth: if visStart == ARC_START and tiny ratio truncates endDeg == ARC_START, skip drawArc
-    mockDc.drawArcCalls = 0;
-    $.FaceRenderer.drawRingArc(mockDc as $.Toybox.Graphics.Dc, 100, 0.005, $.FaceLogic.COLOR_CYAN, $.LayoutGenerated.ARC_START, $.LayoutGenerated.ARC_END - $.LayoutGenerated.ARC_START);
+    mockDc.drawCircleCalls = 0;
+    $.FaceRenderer.drawRingArc(mockDc as $.Toybox.Graphics.Dc, 100, 1.5, $.FaceLogic.COLOR_RED);
+    $.Toybox.Test.assertEqual(mockDc.drawCircleCalls, 1);
     $.Toybox.Test.assertEqual(mockDc.drawArcCalls, 0);
+
+    // Ratio == 1.0 also draws full circle via drawCircle without drawArc
+    mockDc.drawArcCalls = 0;
+    mockDc.drawCircleCalls = 0;
+    $.FaceRenderer.drawRingArc(mockDc as $.Toybox.Graphics.Dc, 100, 1.0, $.FaceLogic.COLOR_CYAN);
+    $.Toybox.Test.assertEqual(mockDc.drawCircleCalls, 1);
+    $.Toybox.Test.assertEqual(mockDc.drawArcCalls, 0);
+    $.Toybox.Test.assertEqual(mockDc.lastX, $.LayoutGenerated.CX);
+    $.Toybox.Test.assertEqual(mockDc.lastY, $.LayoutGenerated.CY);
+    $.Toybox.Test.assertEqual(mockDc.lastR, 100);
+    $.Toybox.Test.assertEqual(mockDc.lastPenWidth, $.LayoutGenerated.RING_WIDTH);
+    $.Toybox.Test.assertEqual(mockDc.lastFgColor, $.FaceLogic.COLOR_CYAN);
+    $.Toybox.Test.assertEqual(mockDc.lastBgColor, $.FaceLogic.COLOR_BLACK);
+
+    // Ratio 0.9999 sweeps 359 deg clockwise from 90 to 91 deg (no premature full-circle snap)
+    mockDc.drawArcCalls = 0;
+    mockDc.drawCircleCalls = 0;
+    mockDc.lastEnd = 0.0;
+    $.FaceRenderer.drawRingArc(mockDc as $.Toybox.Graphics.Dc, 100, 0.9999, $.FaceLogic.COLOR_GREEN);
+    $.Toybox.Test.assertEqual(mockDc.drawArcCalls, 1);
+    $.Toybox.Test.assertEqual(mockDc.drawCircleCalls, 0);
+    $.Toybox.Test.assertEqual(mockDc.lastDirection, $.Toybox.Graphics.ARC_CLOCKWISE);
+    $.Toybox.Test.assertEqual(mockDc.lastStart, 90);
+    $.Toybox.Test.assertEqual(mockDc.lastEnd, 91.0);
+
+    // Ratio 0.99 sweeps 356 deg clockwise from 90 to 94 deg
+    mockDc.drawArcCalls = 0;
+    mockDc.drawCircleCalls = 0;
+    mockDc.lastEnd = 0.0;
+    $.FaceRenderer.drawRingArc(mockDc as $.Toybox.Graphics.Dc, 100, 0.99, $.FaceLogic.COLOR_GREEN);
+    $.Toybox.Test.assertEqual(mockDc.drawArcCalls, 1);
+    $.Toybox.Test.assertEqual(mockDc.drawCircleCalls, 0);
+    $.Toybox.Test.assertEqual(mockDc.lastDirection, $.Toybox.Graphics.ARC_CLOCKWISE);
+    $.Toybox.Test.assertEqual(mockDc.lastStart, 90);
+    $.Toybox.Test.assertEqual(mockDc.lastEnd, 94.0);
+
+    // Quarter-turn ratios clockwise from 12 o'clock (90 deg)
+    mockDc.drawArcCalls = 0;
+    mockDc.lastEnd = 0.0;
+    $.FaceRenderer.drawRingArc(mockDc as $.Toybox.Graphics.Dc, 100, 0.75, $.FaceLogic.COLOR_CYAN);
+    $.Toybox.Test.assertEqual(mockDc.drawArcCalls, 1);
+    $.Toybox.Test.assertEqual(mockDc.lastDirection, $.Toybox.Graphics.ARC_CLOCKWISE);
+    $.Toybox.Test.assertEqual(mockDc.lastStart, 90);
+    $.Toybox.Test.assertEqual(mockDc.lastEnd, 180.0);
+
+    mockDc.drawArcCalls = 0;
+    mockDc.lastEnd = -1.0;
+    $.FaceRenderer.drawRingArc(mockDc as $.Toybox.Graphics.Dc, 100, 0.25, $.FaceLogic.COLOR_CYAN);
+    $.Toybox.Test.assertEqual(mockDc.drawArcCalls, 1);
+    $.Toybox.Test.assertEqual(mockDc.lastDirection, $.Toybox.Graphics.ARC_CLOCKWISE);
+    $.Toybox.Test.assertEqual(mockDc.lastStart, 90);
+    $.Toybox.Test.assertEqual(mockDc.lastEnd, 0.0);
+
+    // Exact 1-degree truncation boundary: 0.0027 * 360 = 0.972 -> 0 (skip), 0.0028 * 360 = 1.008 -> 1 deg
+    mockDc.drawArcCalls = 0;
+    mockDc.drawCircleCalls = 0;
+    $.FaceRenderer.drawRingArc(mockDc as $.Toybox.Graphics.Dc, 100, 0.0027, $.FaceLogic.COLOR_CYAN);
+    $.Toybox.Test.assertEqual(mockDc.drawArcCalls, 0);
+    $.Toybox.Test.assertEqual(mockDc.drawCircleCalls, 0);
+
+    mockDc.drawArcCalls = 0;
+    mockDc.drawCircleCalls = 0;
+    mockDc.lastEnd = 0.0;
+    $.FaceRenderer.drawRingArc(mockDc as $.Toybox.Graphics.Dc, 100, 0.0028, $.FaceLogic.COLOR_CYAN);
+    $.Toybox.Test.assertEqual(mockDc.drawArcCalls, 1);
+    $.Toybox.Test.assertEqual(mockDc.drawCircleCalls, 0);
+    $.Toybox.Test.assertEqual(mockDc.lastEnd, 89.0);
+    $.Toybox.Test.assert(mockDc.lastEnd != mockDc.lastStart);
 
     // Ratio <= 0 does not draw
     mockDc.drawArcCalls = 0;
-    $.FaceRenderer.drawRingArc(mockDc as $.Toybox.Graphics.Dc, 100, 0.0, $.FaceLogic.COLOR_RED, $.LayoutGenerated.ARC_BATT_VIS_START, $.LayoutGenerated.ARC_BATT_VIS_SPAN);
+    mockDc.drawCircleCalls = 0;
+    $.FaceRenderer.drawRingArc(mockDc as $.Toybox.Graphics.Dc, 100, 0.0, $.FaceLogic.COLOR_RED);
     $.Toybox.Test.assertEqual(mockDc.drawArcCalls, 0);
+    $.Toybox.Test.assertEqual(mockDc.drawCircleCalls, 0);
 
-    $.FaceRenderer.drawRingArc(mockDc as $.Toybox.Graphics.Dc, 100, -0.5, $.FaceLogic.COLOR_RED, $.LayoutGenerated.ARC_BATT_VIS_START, $.LayoutGenerated.ARC_BATT_VIS_SPAN);
+    $.FaceRenderer.drawRingArc(mockDc as $.Toybox.Graphics.Dc, 100, -0.5, $.FaceLogic.COLOR_RED);
     $.Toybox.Test.assertEqual(mockDc.drawArcCalls, 0);
+    $.Toybox.Test.assertEqual(mockDc.drawCircleCalls, 0);
     return true;
 }
 
@@ -662,7 +776,15 @@ function testViewLifecycle(logger as $.Toybox.Test.Logger) as $.Toybox.Lang.Bool
     $.Toybox.Test.assertEqual(view.data.needsBackgroundRedraw, false);
     $.Toybox.Test.assertEqual(mockDc.drawBitmapCalls, 2);
 
-    // 4. App shutdown unregisters complication callback and unsubscribes cleanly
+    // 4. Full 100% rings exercise dc.drawCircle with RING_WIDTH on the real 2-bit paletted BufferedBitmap DC
+    view.data.batteryRatio = 1.0;
+    view.data.stepRatio = 1.0;
+    view.data.needsBackgroundRedraw = true;
+    view.onUpdate(mockDc as $.Toybox.Graphics.Dc);
+    $.Toybox.Test.assertEqual(view.data.needsBackgroundRedraw, false);
+    $.Toybox.Test.assertEqual(mockDc.drawBitmapCalls, 3);
+
+    // 5. App shutdown unregisters complication callback and unsubscribes cleanly
     app.onStop(null);
     return true;
 }

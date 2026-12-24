@@ -20,19 +20,22 @@ module FaceRenderer {
     }
 
     //
-    // Draw a ring arc mapped across its visible span below RING_CLIP_Y
+    // Draw a full 360-degree progress ring clockwise from ARC_START (12 o'clock)
     //
-    function drawRingArc(dc as Graphics.Dc, radius as Number, ratio as Float, color as Graphics.ColorValue, visStart as Number, visSpan as Number) as Void {
-        if (ratio <= 0.0) { return; }
-
-        var endDeg = (ratio >= 1.0)
-            ? LayoutGenerated.ARC_END
-            : (visStart + (visSpan * ratio)).toNumber();
-        if (endDeg <= LayoutGenerated.ARC_START) { return; }
+    function drawRingArc(dc as Graphics.Dc, radius as Number, ratio as Float, color as Graphics.ColorValue) as Void {
+        var sweepDeg = FaceLogic.getArcSweepDegrees(ratio);
+        if (sweepDeg <= 0) { return; }
 
         dc.setColor(color, FaceLogic.COLOR_BLACK);
         dc.setPenWidth(LayoutGenerated.RING_WIDTH);
-        dc.drawArc(LayoutGenerated.CX, LayoutGenerated.CY, radius, Graphics.ARC_COUNTER_CLOCKWISE, LayoutGenerated.ARC_START, endDeg);
+
+        if (sweepDeg >= LayoutGenerated.ARC_SPAN) {
+            dc.drawCircle(LayoutGenerated.CX, LayoutGenerated.CY, radius);
+            return;
+        }
+
+        var endDeg = (LayoutGenerated.ARC_START - sweepDeg + LayoutGenerated.ARC_SPAN) % LayoutGenerated.ARC_SPAN;
+        dc.drawArc(LayoutGenerated.CX, LayoutGenerated.CY, radius, Graphics.ARC_CLOCKWISE, LayoutGenerated.ARC_START, endDeg);
     }
 
     //

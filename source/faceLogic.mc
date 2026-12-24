@@ -26,6 +26,7 @@ module FaceLogic {
 
     const STR_DASHES = "--";
     const STR_TEMP_DASHES = "--°";
+    const DIGIT_STRINGS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"] as Array<String>;
 
     //
     // Format Celsius temperature as a rounded string
@@ -44,13 +45,6 @@ module FaceLogic {
             COLOR_GREEN,
             COLOR_CYAN
         ] as Array<Graphics.ColorValue>;
-    }
-
-    //
-    // Format hour and minute into a 4-digit 24-hour string (e.g. 0905)
-    //
-    function getTimeString(hour as Number, min as Number) as String {
-        return hour.format("%02d") + min.format("%02d");
     }
 
     //
@@ -101,6 +95,16 @@ module FaceLogic {
     //
     function getBatteryColor(ratio as Float) as Graphics.ColorValue {
         return (ratio <= BATT_THRESHOLD_LOW) ? COLOR_RED : COLOR_GREEN;
+    }
+
+    //
+    // Quantize a ratio into integer arc sweep degrees [0, LayoutGenerated.ARC_SPAN]
+    //
+    function getArcSweepDegrees(ratio as Float) as Number {
+        if (!(ratio > 0.0)) { return 0; }
+        return (ratio >= 1.0)
+            ? LayoutGenerated.ARC_SPAN
+            : (LayoutGenerated.ARC_SPAN * ratio).toNumber();
     }
 
 }

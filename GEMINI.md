@@ -23,14 +23,14 @@ The display palette is limited. To prevent UI elements (like the Clock) from "bi
 
 ### Reactive Data Model & Smart Redraw
 The watch face utilizes the **Toybox.Complications** API for primary data streams (Steps, Battery, Heart Rate, Weather Temperature). 
-- **Reactive Static Buffer Refresh:** To maximize battery life, background rings (Battery, Steps) and the heart icon are pre-rendered into a 2-bit (4-color) static buffer. This buffer is updated reactively via `needsBackgroundRedraw` when ring ratios change or the buffer is re-initialized.
-- **Immediate Data Sync:** Sensor updates received via `onComplicationChanged` update internal state and request updates only when displayed values change. Active wake queries latest complication values on `onExitSleep`.
+- **Reactive Static Buffer Refresh:** To maximize battery life, the full 360° clockwise background rings (Battery and Steps, starting at 12 o'clock / `90°` via `dc.drawArc()` for partial spans and `dc.drawCircle()` at 100%) and the heart icon are pre-rendered into a 2-bit (4-color) static buffer. This buffer is updated reactively via `needsBackgroundRedraw` only when quantized integer sweep degrees (or battery color across the low-battery threshold) change or the buffer is re-initialized.
+- **OS-Driven Redraws & Wake Sync:** Sensor updates received via `onComplicationChanged` update cached internal state without calling `WatchUi.requestUpdate()`, relying on the OS's built-in 1 Hz redraw cadence when awake and 1-minute cadence when asleep. `onExitSleep` refreshes complication values and the cached step goal and triggers an immediate wake redraw.
 
 ### Huge Vector Typography & Caching
 To achieve a bold, screen-filling time display that exceeds standard font limits:
 - **Vector Fonts:** The time is rendered using `Graphics.getVectorFont` (RobotoCondensedBold) at **180px**.
 - **Custom Tracking (Kerning):** Character spacing is manually tightened using a custom rendering loop (e.g., **-14px** tracking via `$.LayoutGenerated.TIME_TRACKING`).
-- **Width Caching (Performance):** Vector font width calculations are computationally expensive. Character widths and total string dimensions are **cached once per minute** (or when the time string changes) to minimize per-frame overhead.
+- **Width Caching (Performance):** Vector font width calculations are computationally expensive. Individual digit widths are lazily cached in a 10-element array (`_digitWidths[0..9]`, reset only when the vector font loads in `onLayout`) alongside static `FaceLogic.DIGIT_STRINGS`, using zero-allocation `lastHour`/`lastMin` integer comparisons to minimize per-frame and per-minute overhead.
 
 ### Sleep Mode Architecture
 Because Connect IQ lacks API access to retrieve scheduled alarm times, night-time sleep mode is delegated directly to the native Garmin Sleep Mode watch face.
@@ -43,7 +43,7 @@ The project uses a comprehensive `Makefile` to orchestrate the complex build and
 
 ### UI Generation & Static Layout
 To maintain peak performance, all UI layout constants MUST be managed via `scripts/generate_layout.sh`.
-- **Zero Runtime Math:** Source code (`source/`) MUST NOT perform layout-related arithmetic. This includes character tracking, icon dimensions, heart lobe centers, ray offsets, and touch hitboxes (`TOUCH_HR_X1`, `TOUCH_HR_X2`, `TOUCH_HR_Y1`, `TOUCH_HR_Y2`, `TOUCH_TEMP_X1`, `TOUCH_TEMP_X2`, `TOUCH_TEMP_Y1`, `TOUCH_TEMP_Y2`). All such values must be consumed as pre-calculated constants from `$.LayoutGenerated`.
+- **Zero Runtime Math:** Source code (`source/`) MUST NOT perform layout-related arithmetic. This includes character tracking, icon dimensions, heart lobe centers, and touch hitboxes (`TOUCH_HR_X1`, `TOUCH_HR_X2`, `TOUCH_HR_Y1`, `TOUCH_HR_Y2`, `TOUCH_TEMP_X1`, `TOUCH_TEMP_X2`, `TOUCH_TEMP_Y1`, `TOUCH_TEMP_Y2`). All such values must be consumed as pre-calculated constants from `$.LayoutGenerated`.
 - **Software Math Only:** The script must perform all geometric and trigonometric calculations using tools (e.g., `awk`). 
 - **No Magic Comments:** Never use manual calculations in comments to derive numbers. Every value must be programmatically derived from core display metrics or documented font heights.
 
@@ -67,9 +67,9 @@ The project maintains a professional-grade **Alignment Overlay** to verify geome
 ## 6. Quality Assurance
 
 - **Unit Tests:** `source/faceTests.mc` contains geometric validation, reactive logic, and palette integrity tests. 
-    - **`testAlwaysOnStaticUI`**: Verifies that static arcs and heart icons render properly with active data.
-    - **`testRingArcClamping`**: Formally verifies ratio clamping preventing arc overshoots on the hardware driver.
-    - **`testStepRatio`**: Validates the math for the Step ring, including null handling and goal over-achievement.
+    - **`testAlwaysOnStaticUI`**: Verifies unclipped full/partial static rings, heart icon rendering, and zero `setAntiAlias()` calls on the static buffer path.
+    - **`testRingArcClamping`**: Verifies full-circle `drawCircle()` at `>= 1.0`, clockwise sweep math from `90°` (12 o'clock), and 1° truncation boundary skipping to prevent `start == end` artifacts.
+    - **`testStepRatio`**: Validates step and battery ratio math, float-in-thousands steps normalization, and `getArcSweepDegrees()` quantization.
     - **`testPaletteCompleteness`**: Ensures all colors (including **Cyan**) are explicitly defined in the static buffer's 2-bit (4-color) palette.
     - **`testTouchTargets`**: Validates pre-calculated bounding coordinates for touch hitboxes.
 - **Memory Profiling:**
