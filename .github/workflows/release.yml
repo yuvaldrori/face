@@ -39,7 +39,7 @@ jobs:
           (umask 077 && openssl genrsa 4096 | openssl pkcs8 -topk8 -inform PEM -outform DER -nocrypt -out ./test_key)
 
       - name: Verify debug-align build (debug_on)
-        uses: blackshadev/garmin-connectiq-build-action@0c36f7cb57b3d77672d922cc73df99682d6fe5d0 # 9.3.0
+        uses: blackshadev/garmin-connectiq-build-action@ea712d382fcfffbc3fe95c2eb7e6f53f61308770 # 9.3.1
         with:
           projectJungle: ./debug.jungle
           developerKey: ./test_key
@@ -49,7 +49,7 @@ jobs:
           extraArgs: '-g --no-gen-styles'
 
       - name: Verify release build (monkey.jungle, -r -O 3p)
-        uses: blackshadev/garmin-connectiq-build-action@0c36f7cb57b3d77672d922cc73df99682d6fe5d0 # 9.3.0
+        uses: blackshadev/garmin-connectiq-build-action@ea712d382fcfffbc3fe95c2eb7e6f53f61308770 # 9.3.1
         with:
           projectJungle: ./monkey.jungle
           developerKey: ./test_key
@@ -99,7 +99,7 @@ jobs:
           (umask 077 && printf '%s' "$DEVELOPER_KEY_B64" | base64 --decode > ./developer_key)
 
       - name: Build release PRG (fenix8solar47mm)
-        uses: blackshadev/garmin-connectiq-build-action@0c36f7cb57b3d77672d922cc73df99682d6fe5d0 # 9.3.0
+        uses: blackshadev/garmin-connectiq-build-action@ea712d382fcfffbc3fe95c2eb7e6f53f61308770 # 9.3.1
         with:
           projectJungle: ./monkey.jungle
           developerKey: ./developer_key
