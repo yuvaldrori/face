@@ -25,6 +25,11 @@ class FaceDelegate extends WatchUi.WatchFaceDelegate {
             return _view.data.idHR;
         }
 
+        if (y >= LayoutGenerated.TOUCH_BATT_Y1 && y <= LayoutGenerated.TOUCH_BATT_Y2 &&
+            x >= LayoutGenerated.TOUCH_BATT_X1 && x <= LayoutGenerated.TOUCH_BATT_X2) {
+            return _view.data.idBattery;
+        }
+
         if (y >= LayoutGenerated.TOUCH_TEMP_Y1 && y <= LayoutGenerated.TOUCH_TEMP_Y2 &&
             x >= LayoutGenerated.TOUCH_TEMP_X1 && x <= LayoutGenerated.TOUCH_TEMP_X2) {
             return _view.data.idWeatherTemp;

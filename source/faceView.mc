@@ -15,13 +15,12 @@ class FaceView extends WatchUi.WatchFace {
     public var timeWidths as Array<Number> = [0, 0, 0, 0] as Array<Number>;
     public var timeCharX as Array<Number> = [0, 0, 0, 0] as Array<Number>;
     public var timeCharStrings as Array<String> = ["", "", "", ""] as Array<String>;
-    private var _timeDigits as Array<Number> = [0, 0, 0, 0] as Array<Number>;
     private var _digitWidths as Array<Number> = [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1] as Array<Number>;
 
     // Data Controller
     public var data as FaceComplications;
 
-    // Static Background Buffer (Track arcs and heart icon)
+    // Static Background Buffer (Steps ring and heart icon)
     public var staticBuffer as Graphics.BufferedBitmapReference? = null;
     private var _timeFont as Graphics.FontDefinition or Graphics.VectorFont = Graphics.FONT_NUMBER_THAI_HOT;
 
@@ -116,39 +115,23 @@ class FaceView extends WatchUi.WatchFace {
         dc.setColor(FaceLogic.COLOR_BLACK, FaceLogic.COLOR_BLACK);
         dc.fillRectangle(0, 0, LayoutGenerated.WIDTH, LayoutGenerated.HEIGHT);
 
-        renderAllRings(dc);
-        FaceRenderer.drawHeartIcon(dc, FaceLogic.COLOR_RED);
-    }
-
-    private function renderAllRings(dc as Graphics.Dc) as Void {
-        // 1. Battery Ring (Outer)
-        FaceRenderer.drawRingArc(
-            dc,
-            LayoutGenerated.RING_BATT_R,
-            data.batteryRatio,
-            FaceLogic.getBatteryColor(data.batteryRatio)
-        );
-
-        // 2. Steps Ring (Inner)
         FaceRenderer.drawRingArc(
             dc,
             LayoutGenerated.RING_STEPS_R,
             data.stepRatio,
             FaceLogic.COLOR_CYAN
         );
+        FaceRenderer.drawHeartIcon(dc, FaceLogic.COLOR_RED);
     }
 
     private function updateTimeMetrics(dc as Graphics.Dc, hour as Number, min as Number) as Void {
         lastHour = hour;
         lastMin = min;
-        _timeDigits[0] = hour / 10;
-        _timeDigits[1] = hour % 10;
-        _timeDigits[2] = min / 10;
-        _timeDigits[3] = min % 10;
+        var digits = [hour / 10, hour % 10, min / 10, min % 10];
 
         var totalW = 0;
         for (var i = 0; i < 4; i++) {
-            var d = _timeDigits[i];
+            var d = digits[i];
             var charStr = FaceLogic.DIGIT_STRINGS[d];
             timeCharStrings[i] = charStr;
             var w = _digitWidths[d];
@@ -179,7 +162,14 @@ class FaceView extends WatchUi.WatchFace {
 
         dc.setColor(FaceLogic.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         dc.drawText(LayoutGenerated.HR_TEXT_X, LayoutGenerated.Y_HR, Graphics.FONT_SMALL, data.hrStr, Graphics.TEXT_JUSTIFY_LEFT);
-        dc.drawText(LayoutGenerated.CX, LayoutGenerated.Y_WEATHER, Graphics.FONT_SMALL, data.tempStr, Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(LayoutGenerated.BATT_TEXT_X, LayoutGenerated.Y_HR, Graphics.FONT_SMALL, data.battStr, Graphics.TEXT_JUSTIFY_LEFT);
+        if (data.weatherLine2.length() == 0) {
+            dc.drawText(LayoutGenerated.CX, LayoutGenerated.Y_WEATHER, Graphics.FONT_SMALL, data.weatherLine1, Graphics.TEXT_JUSTIFY_CENTER);
+        } else {
+            dc.drawText(LayoutGenerated.CX, LayoutGenerated.Y_WEATHER_LINE1, Graphics.FONT_SMALL, data.weatherLine1, Graphics.TEXT_JUSTIFY_CENTER);
+            dc.drawText(LayoutGenerated.CX, LayoutGenerated.Y_WEATHER_LINE2, Graphics.FONT_SMALL, data.weatherLine2, Graphics.TEXT_JUSTIFY_CENTER);
+        }
+        FaceRenderer.drawBatteryIcon(dc, data.batteryFillH, data.batteryColor);
     }
 
     (:debug_off)
@@ -202,9 +192,8 @@ class FaceView extends WatchUi.WatchFace {
         dc.drawLine(0, cy, LayoutGenerated.WIDTH, cy);
         dc.drawCircle(cx, cy, LayoutGenerated.SCREEN_R);
 
-        // 2. Ring Guides (Centers)
-        dc.setColor(FaceLogic.COLOR_DK_GRAY, bg);
-        dc.drawCircle(cx, cy, LayoutGenerated.RING_BATT_R);
+        // 2. Ring Guides (Center)
+        dc.setColor(Graphics.COLOR_DK_GRAY, bg);
         dc.drawCircle(cx, cy, LayoutGenerated.RING_STEPS_R);
 
         // 3. Data Boundaries (Green)
@@ -221,19 +210,30 @@ class FaceView extends WatchUi.WatchFace {
         var hrWidth = (LayoutGenerated.HR_TEXT_X + hrTextW) - LayoutGenerated.HR_LEFT;
         dc.drawRectangle(LayoutGenerated.HR_LEFT, LayoutGenerated.Y_HR, hrWidth, smallFontH);
 
-        // Temperature Group
-        var tempTextW = dc.getTextWidthInPixels(data.tempStr, smallFont);
-        var tempStartX = cx - (tempTextW / 2);
-        dc.drawRectangle(tempStartX, LayoutGenerated.Y_WEATHER, tempTextW, smallFontH);
+        // Battery Group (battery glyph at BATT_BODY_X + left-justified text at BATT_TEXT_X)
+        var battTextW = dc.getTextWidthInPixels(data.battStr, smallFont);
+        var battWidth = (LayoutGenerated.BATT_TEXT_X + battTextW) - LayoutGenerated.BATT_BODY_X;
+        dc.drawRectangle(LayoutGenerated.BATT_BODY_X, LayoutGenerated.Y_HR, battWidth, smallFontH);
+
+        // Weather Group
+        var l1W = dc.getTextWidthInPixels(data.weatherLine1, smallFont);
+        if (data.weatherLine2.length() == 0) {
+            dc.drawRectangle(cx - (l1W / 2), LayoutGenerated.Y_WEATHER, l1W, smallFontH);
+        } else {
+            dc.drawRectangle(cx - (l1W / 2), LayoutGenerated.Y_WEATHER_LINE1, l1W, smallFontH);
+            var l2W = dc.getTextWidthInPixels(data.weatherLine2, smallFont);
+            dc.drawRectangle(cx - (l2W / 2), LayoutGenerated.Y_WEATHER_LINE2, l2W, smallFontH);
+        }
 
         // 4. Touch Targets (Cyan/Blue)
         dc.setColor(FaceLogic.COLOR_CYAN, bg);
         dc.drawRectangle(LayoutGenerated.TOUCH_HR_X1, LayoutGenerated.TOUCH_HR_Y1, LayoutGenerated.TOUCH_HR_W, LayoutGenerated.TOUCH_HR_H);
+        dc.drawRectangle(LayoutGenerated.TOUCH_BATT_X1, LayoutGenerated.TOUCH_BATT_Y1, LayoutGenerated.TOUCH_BATT_W, LayoutGenerated.TOUCH_BATT_H);
         dc.drawRectangle(LayoutGenerated.TOUCH_TEMP_X1, LayoutGenerated.TOUCH_TEMP_Y1, LayoutGenerated.TOUCH_TEMP_W, LayoutGenerated.TOUCH_TEMP_H);
     }
 
     function onExitSleep() as Void {
-        data.refreshFromComplications();
+        data.refreshOnWake();
         WatchUi.requestUpdate();
     }
 }

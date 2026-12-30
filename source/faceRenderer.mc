@@ -50,4 +50,34 @@ module FaceRenderer {
         dc.fillPolygon(LayoutGenerated.HEART_POLY);
     }
 
+    //
+    // Draw the vertical battery glyph (white outline + top nub, precomputed colored fill from bottom up)
+    //
+    function drawBatteryIcon(dc as Graphics.Dc, fillH as Number, fillColor as Graphics.ColorValue) as Void {
+        dc.setColor(FaceLogic.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(LayoutGenerated.BATT_OUTLINE_W);
+        dc.fillRectangle(
+            LayoutGenerated.BATT_NUB_X,
+            LayoutGenerated.BATT_NUB_Y,
+            LayoutGenerated.BATT_NUB_W,
+            LayoutGenerated.BATT_NUB_H
+        );
+        dc.drawRectangle(
+            LayoutGenerated.BATT_BODY_X,
+            LayoutGenerated.BATT_BODY_Y,
+            LayoutGenerated.BATT_BODY_W,
+            LayoutGenerated.BATT_BODY_H
+        );
+
+        if (fillH > 0) {
+            dc.setColor(fillColor, Graphics.COLOR_TRANSPARENT);
+            dc.fillRectangle(
+                LayoutGenerated.BATT_FILL_X,
+                LayoutGenerated.BATT_FILL_BOTTOM - fillH,
+                LayoutGenerated.BATT_FILL_W,
+                fillH
+            );
+        }
+    }
+
 }

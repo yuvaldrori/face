@@ -8,6 +8,7 @@ DEVICE = fenix8solar47mm
 JUNGLE = monkey.jungle
 DEBUG_JUNGLE = debug.jungle
 LAYOUT_GEN = source/layoutGenerated.mc
+WEATHER_GEN = source/weatherGenerated.mc
 
 # Output names
 DEBUG_PRG = bin/face-debug.prg
@@ -33,10 +34,10 @@ help:
 	@echo "  release       Build release PRG (optimized)"
 	@echo "  run           Build and run debug PRG in simulator"
 	@echo "  test          Build and run unit tests"
-	@echo "  clean         Remove build artifacts and generated files"
+	@echo "  clean         Remove build artifacts and generated layout"
 	@echo ""
 	@echo "Development & Debugging:"
-	@echo "  generate      Regenerate layout constants"
+	@echo "  generate      Regenerate layout and weather constants"
 	@echo "  debug-align   Build with alignment overlay enabled"
 	@echo "  run-align     Run with alignment overlay enabled"
 	@echo "  profile       Build for performance profiling (-k flag)"
@@ -48,23 +49,28 @@ help:
 	@echo "  check-sim     Check if simulator process is running"
 	@echo "  wait-sim      Wait for simulator to be ready on port 1234"
 
-# Generate layout constants when script changes (or forced via `make generate`)
+# Generate layout when script changes; weatherGenerated.mc is committed for offline CI builds
+# and regenerated explicitly via `make generate` (or automatically if missing).
 $(LAYOUT_GEN): scripts/generate_layout.sh
 	@./scripts/generate_layout.sh 260 260
 
+$(WEATHER_GEN): | $(LAYOUT_GEN)
+	@./scripts/generate_weather.sh "$(SDK_HOME)" "$(DEVICE)"
+
 generate:
 	@./scripts/generate_layout.sh 260 260
+	@./scripts/generate_weather.sh "$(SDK_HOME)" "$(DEVICE)"
 
-debug: $(LAYOUT_GEN)
+debug: $(LAYOUT_GEN) $(WEATHER_GEN)
 	@mkdir -p bin
 	$(MONKEYC) $(COMMON_FLAGS) -f $(JUNGLE) -g -o $(DEBUG_PRG)
 
-release: $(LAYOUT_GEN)
+release: $(LAYOUT_GEN) $(WEATHER_GEN)
 	@mkdir -p bin
 	$(MONKEYC) $(COMMON_FLAGS) -f $(JUNGLE) -r -O 3p -o $(RELEASE_PRG)
 
 # Debug with alignment overlay
-debug-align: $(LAYOUT_GEN)
+debug-align: $(LAYOUT_GEN) $(WEATHER_GEN)
 	@mkdir -p bin
 	$(MONKEYC) $(COMMON_FLAGS) -f $(DEBUG_JUNGLE) -g -o $(ALIGN_PRG)
 
@@ -72,7 +78,7 @@ run-align: debug-align ensure-sim
 	"$(MONKEYDO)" $(ALIGN_PRG) $(DEVICE)
 
 # Profile build (enables -k flag)
-profile: $(LAYOUT_GEN)
+profile: $(LAYOUT_GEN) $(WEATHER_GEN)
 	@mkdir -p bin
 	$(MONKEYC) $(COMMON_FLAGS) -f $(JUNGLE) -g -k -o $(PROFILE_PRG)
 
@@ -108,7 +114,7 @@ wait-sim:
 run: debug ensure-sim
 	"$(MONKEYDO)" $(DEBUG_PRG) $(DEVICE)
 
-test: $(LAYOUT_GEN) ensure-sim
+test: $(LAYOUT_GEN) $(WEATHER_GEN) ensure-sim
 	@mkdir -p bin
 	$(MONKEYC) $(COMMON_FLAGS) -f $(JUNGLE) -t -o $(TEST_PRG)
 	@./scripts/test_robust.sh $(TEST_PRG) $(DEVICE) "$(MONKEYDO)"

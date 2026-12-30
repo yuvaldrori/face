@@ -29,7 +29,7 @@ jobs:
 
       - name: Verify shell scripts and generate layout
         run: |
-          bash -n scripts/generate_layout.sh scripts/test_robust.sh
+          bash -n scripts/generate_layout.sh scripts/generate_weather.sh scripts/test_robust.sh
           mkdir -p bin
           chmod +x ./scripts/generate_layout.sh
           ./scripts/generate_layout.sh 260 260
